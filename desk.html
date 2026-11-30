@@ -5773,7 +5773,12 @@ document.getElementById('posSearch').addEventListener('keydown', e => {
   }
 });
 
+// ระหว่างบันทึกการขาย ตะกร้าแก้ไม่ได้: ข้อมูลบิลถูกเก็บไปแล้ว และตะกร้าถูกล้างเมื่อสำเร็จ — ของที่เพิ่มระหว่างรอจะหายโดยไม่ถูกคิดเงิน
+const CART_BUSY = 'กำลังบันทึกการขาย — รอให้เสร็จก่อนแล้วค่อยแก้ตะกร้า';
+function cartBusy() { if (submittingSale) showToast('⚠️ ' + CART_BUSY); return submittingSale; }
+
 function addToCart(productId) {
+  if (cartBusy()) return;
   const p = products.find(x => x.id === productId);
   if (!p) { showToast('⚠️ ไม่พบสินค้านี้'); return; }
   const existing = cart.find(c => c.product_id === productId);
@@ -5798,6 +5803,7 @@ function addToCart(productId) {
 // บรรทัดที่มีซีเรียลล็อกจำนวนเท่าจำนวนซีเรียลเสมอ เพราะฝั่งฐานข้อมูลแตกเป็น
 // sale_items บรรทัดละเครื่อง (product_unit_id เก็บได้ค่าเดียว)
 function addUnitToCart(product, unit) {
+  if (submittingSale) return CART_BUSY;
   if (unit.status === 'demo') {
     return 'ซีเรียล ' + unit.serial_no + ' เป็นเครื่อง DEMO ของร้าน — ต้อง "คืนเข้าสต็อก" ที่ผนังสต็อกก่อนจึงจะขายได้';
   }
@@ -5829,6 +5835,7 @@ function addUnitToCart(product, unit) {
 }
 
 function removeUnitFromCart(idx, unitId) {
+  if (cartBusy()) return;
   const line = cart[idx];
   if (!line || !line.unit_ids) return;
   const at = line.unit_ids.indexOf(unitId);
@@ -5887,6 +5894,7 @@ function markCartSel() {
 }
 
 function changeQty(idx, delta) {
+  if (cartBusy()) return;
   const item = cart[idx];
   if (!item) return;
   if (hasSerials(item)) {
@@ -5900,6 +5908,7 @@ function changeQty(idx, delta) {
 }
 
 function setQty(idx, val) {
+  if (cartBusy()) { renderCart(); return; }          // วาดใหม่ให้ช่องกลับเป็นค่าจริง
   if (hasSerials(cart[idx])) {
     showToast('⚠️ บรรทัดนี้ระบุเครื่องด้วยซีเรียลแล้ว — ยิงเพิ่มหรือเอาซีเรียลออกแทน');
     renderCart();
@@ -5912,6 +5921,7 @@ function setQty(idx, val) {
 }
 
 function setPrice(idx, val) {
+  if (cartBusy()) { renderCart(); return; }
   const n = parseFloat(val);
   if (isNaN(n) || n < 0) { showToast('⚠️ ราคาต่อหน่วยต้องไม่ติดลบ'); renderCart(); return; }
   cart[idx].unit_price = n;
@@ -5919,6 +5929,7 @@ function setPrice(idx, val) {
 }
 
 function removeFromCart(idx) {
+  if (cartBusy()) return;
   cart.splice(idx, 1);
   renderCart();
 }
@@ -5969,6 +5980,15 @@ async function submitSale() {
   if (submittingSale) return;
   if (!currentUserId) { showToast('⚠️ ไม่พบข้อมูลผู้เข้าสู่ระบบ กรุณาเข้าสู่ระบบใหม่'); return; }
   if (cart.length === 0) { showToast('⚠️ กรุณาเพิ่มสินค้าลงตะกร้าก่อนบันทึกการขาย'); return; }
+
+  // ออเดอร์เว็บอาจเพิ่งจองของ — ดึงล่าสุดก่อนตัดสิน (เตือนอย่างเดียว · ดึงไม่ได้ = ขายต่อได้ตามปกติ)
+  // ล็อกปุ่มและตะกร้าระหว่างรอ แล้วจึงเก็บข้อมูลบิลจากหน้าจอ ณ ตอนนั้น (ห้ามย้ายการเก็บข้อมูลขึ้นไปก่อน await)
+  const btn = document.getElementById('saveSaleBtn'), btnLabel = btn.innerHTML, resvUid = currentUserId;
+  submittingSale = true; btn.disabled = true; btn.textContent = 'กำลังตรวจยอดจองเว็บ…';
+  const resvOk = await webResvLoad();
+  submittingSale = false; btn.disabled = false; btn.innerHTML = btnLabel;
+  if (resvUid !== currentUserId) return;
+
   for (const item of cart) {
     if (!item.qty || item.qty <= 0) { showToast('⚠️ จำนวนสินค้าในตะกร้าต้องมากกว่า 0'); return; }
     if (item.unit_price === null || item.unit_price === undefined || isNaN(item.unit_price) || item.unit_price < 0) {
@@ -5990,13 +6010,8 @@ async function submitSale() {
   });
   const note = document.getElementById('saleNoteInput').value.trim() || null;
 
+  if (resvOk && webResvAsk(cart.map(c => c.product_id + ':' + c.qty).join())) { renderCart(); return; }
   submittingSale = true;
-  // ออเดอร์เว็บอาจเพิ่งจองของ — ดึงล่าสุดก่อนตัดสิน (เตือนอย่างเดียว · ดึงไม่ได้ = ขายต่อได้ตามปกติ)
-  const resvUid = currentUserId;
-  const resvOk = await webResvLoad();
-  if (resvUid !== currentUserId) { submittingSale = false; return; }
-  if (resvOk && webResvAsk(cart.map(c => c.product_id + ':' + c.qty).join())) { submittingSale = false; renderCart(); return; }
-  const btn = document.getElementById('saveSaleBtn');
   btn.disabled = true;
 
   let saleId, error;

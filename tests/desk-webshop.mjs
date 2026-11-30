@@ -368,6 +368,60 @@ const T_OPS = page(`
   MODE.fail.web_orders = 'เน็ตล่ม'; cart = []; addToCart('p-flx'); setQty(0, 3); noFatal(); await submitSale(); await sleep(400);
   ok('อ่านยอดจองไม่ได้ = ขายต่อได้ตามปกติ ไม่ขวาง', rpcs('create_sale').length === 2 && !fatal(), fatal()); delete MODE.fail.web_orders;
 
+  // ระหว่างรออ่านยอดจอง / รอออกบิล: ตะกร้าแก้ไม่ได้ บิลตรงกับตะกร้าบนจอ ไม่มีชิ้นไหนหายเงียบ
+  FAKE.web_orders = FAKE.web_orders.filter(o => o.id !== 'o20');
+  const cdj = () => products.find(x => x.id === 'p-cdj');
+  const unit = n => ({ id: 'busy' + n, serial_no: 'BUSYSN000' + n, status: 'in_stock' });
+  const snap = () => JSON.stringify(cart.map(c => [c.product_id, c.qty, c.unit_price, c.serials || null]));
+  const sales = () => rpcs('create_sale');
+  const sb = () => $('saveSaleBtn');
+  const idle = () => !sb().disabled && /บันทึกการขาย/.test(sb().textContent) && !!sb().querySelector('kbd');
+  let msg = '';
+  const pokes = [['เพิ่มรุ่นใหม่', () => addToCart('p-cab')], ['เพิ่มรุ่นเดิม', () => addToCart('p-flx')], ['กด +', () => changeQty(0, 1)], ['พิมพ์จำนวน', () => setQty(0, 7)], ['แก้ราคา', () => setPrice(0, 1)],
+    ['ลบแถว', () => removeFromCart(0)], ['เอาซีเรียลออก', () => removeUnitFromCart(1, 'busy1')], ['ยิงซีเรียลเพิ่ม', () => { msg = addUnitToCart(cdj(), unit(2)); }]];
+  // → ชื่อการกระทำที่เปลี่ยนตะกร้าได้ (ต้องว่าง) · คืนตะกร้าเดิมหลังลองแต่ละอย่าง
+  const poke = () => pokes.filter(([, f]) => { const keep = JSON.stringify(cart); $('toast').textContent = ''; f(); const changed = JSON.stringify(cart) !== keep; cart = JSON.parse(keep); return changed; }).map(x => x[0]).join(', ');
+  async function newCart() { closeConfirm(); showSection('pos'); await sleep(300); cart = []; $('discountInput').value = ''; addToCart('p-flx'); addUnitToCart(cdj(), unit(1)); await sleep(100); }
+  let release2;
+  const holdOn = t => { MODE.holdTable = t; MODE.hold = new Promise(r => release2 = r); };
+  const letGo = async () => { release2(); MODE.hold = null; await sleep(500); };
+
+  await newCart(); let n = sales().length;
+  holdOn('web_orders'); submitSale(); await sleep(100);
+  ok('ระหว่างตรวจยอดจอง: ปุ่มล็อกและบอกว่ากำลังตรวจ', sb().disabled && /กำลังตรวจยอดจอง/.test(sb().textContent) && sales().length === n, sb().textContent);
+  let bad = poke();
+  ok('ระหว่างตรวจยอดจอง: ตะกร้าแก้ไม่ได้สักทาง', bad === '', bad);
+  addToCart('p-cab');
+  ok('บอกผู้ใช้ว่าทำไมแก้ไม่ได้ (รวมทางยิงซีเรียล)', /กำลังบันทึกการขาย/.test(toast()) && /กำลังบันทึกการขาย/.test(msg), toast() + ' | ' + msg);
+  submitSale(); await sleep(100); ok('กดบันทึกซ้ำระหว่างรอ = ไม่ออกบิล', sales().length === n);
+  $('discountInput').value = '100';
+  await letGo();
+  const a = sales()[sales().length - 1].args;
+  ok('บิลตรงกับตะกร้าบนจอครบทุกชิ้น และใช้ส่วนลดที่เห็นหลังรอ', sales().length === n + 1 && JSON.stringify(a.p_items) === JSON.stringify([{ product_id: 'p-flx', qty: 1, unit_price: 11900 }, { product_id: 'p-cdj', qty: 1, unit_price: 89900, unit_ids: ['busy1'] }]) && a.p_discount === 100, JSON.stringify(a));
+  ok('เสร็จแล้ว: ปุ่มกลับมาเหมือนเดิม ตะกร้าว่าง', idle() && cart.length === 0, sb().textContent);
+  addToCart('p-flx'); ok('บิลถัดไปแก้ตะกร้าได้ตามปกติ', cart.length === 1);
+
+  await newCart(); n = sales().length;
+  holdOn('create_sale'); submitSale(); await sleep(400);
+  bad = poke();
+  ok('ระหว่างออกบิล: ตะกร้าแก้ไม่ได้สักทาง', sales().length === n + 1 && sb().disabled && bad === '', bad);
+  await letGo(); ok('ออกบิลเสร็จ: ล้างตะกร้า ปุ่มใช้ได้', cart.length === 0 && idle());
+
+  await newCart(); MODE.fail.create_sale = 'สต็อกไม่พอ'; noFatal(); await submitSale(); await sleep(400); addToCart('p-flx');
+  ok('ออกบิลไม่ผ่าน: ของอยู่ครบ แก้ต่อได้', cart.length === 2 && cart[0].qty === 2 && idle(), snap()); delete MODE.fail.create_sale; noFatal();
+
+  await newCart(); n = sales().length; $('discountInput').value = '999999'; await submitSale(); await sleep(300);
+  const t1 = toast(); addToCart('p-flx');
+  ok('ตรวจไม่ผ่านหลังรอ (ส่วนลดเกิน): ไม่ออกบิล ปลดล็อก', sales().length === n && /ส่วนลด/.test(t1) && cart[0].qty === 2 && idle(), t1);
+
+  await newCart(); n = sales().length; MODE.holdTable = 'web_orders'; MODE.hold = new Promise(() => {}); submitSale(); await sleep(4600); MODE.hold = null;
+  ok('อ่านยอดจองค้างเกิน 4 วินาที = ขายต่อได้', sales().length === n + 1 && idle(), sales().length - n);
+
+  await newCart(); n = sales().length; holdOn('web_orders'); submitSale(); await sleep(100);
+  await db.auth.signOut(); await sleep(400); await letGo();
+  ok('ออกจากระบบระหว่างรอ = ไม่ออกบิล ปลดล็อก', sales().length === n && !submittingSale && idle(), sales().length - n);
+  await login(); await sleep(400);
+
   // สรุปรายวัน
   showSection('daily'); await sleep(450);
   const inc = Array.from($('incomeTableBody').querySelectorAll('tr'));
