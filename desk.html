@@ -1131,6 +1131,35 @@
   .wk-need:empty { display: none; }
   /* คำเตือน/ข้อความสำคัญ (ห้ามทำ · ทำไม่ได้ · บังคับ · ย้อนกลับไม่ได้) = แดงตัวหนา — ไม่ใช้สีอย่างเดียว ตัวหนาและคำบอกชัดเสมอ */
   .wk-red { color: var(--red); font-weight: 700; }
+  /* ร้านออนไลน์ (#webshop) */
+  #shpFilter { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+  #shpFilter button[aria-pressed="true"] { background: var(--black); color: #fff; }
+  #shpRows tr[data-shp] { cursor: pointer; }
+  .shp-wrap { overflow-wrap: anywhere; }
+  .shp-log { margin: 0 0 8px; padding-left: 18px; font-size: 14px; }
+  .shp-log li { margin-bottom: 6px; overflow-wrap: anywhere; }
+  .shp-total { font-size: 22px; }
+  .shp-check { display: flex; align-items: center; gap: 8px; min-height: 44px; font-size: 15px; }
+  .shp-check input { width: 20px; height: 20px; flex-shrink: 0; }
+  .shp-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px 14px; margin: 10px 0 14px; }
+  .shp-box .sub, .shp-money .sub { color: var(--text2); font-size: 14px; }
+  label.field { display: block; font-size: 14px; color: var(--text2); font-weight: 500; }
+  label.field .input { display: block; width: 100%; margin-top: 6px; color: var(--text); }
+  .input.shp-num { width: 84px; }
+  .shp-parcel { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 4px 12px; }
+  .shp-parcel label.field { margin: 0; }
+  .shp-parcel .input.shp-num, table.data.shp-rates .input.shp-num { width: 104px; }
+  .shp-nosize { flex-basis: 100%; font-size: 14px; }
+  .shp-box { border: 1px solid var(--line-strong); padding: 10px 12px; margin-bottom: 10px; font-size: 14px; overflow-wrap: anywhere; }
+  .shp-box h4 { margin: 0 0 4px; font-size: 15px; }
+  .shp-box ul { margin: 0 0 6px; padding-left: 18px; }
+  .shp-insure { margin-top: 8px; border: 2px solid var(--red); padding: 8px 10px; font-size: 16px; }
+  .shp-qr { max-width: 240px; width: 100%; border: 1px solid var(--line-strong); margin-bottom: 12px; }
+  .shp-serial { margin: 8px 0; font-size: 14px; }
+  table.data.shp-lines th, table.data.shp-compare th, table.data.shp-rates th { position: static; }      /* หัวตารางในแผง/หน้าต่างไม่ลอยทับหัวแผง */
+  #sec-webshop table.data th { padding: 8px 14px; }
+  .shp-compare th { text-align: left; }
+  .shp-compare td { font-size: 20px; font-weight: 700; }
   /* คอร์สเรียน (#teach · migration 047): แถวเป็นการ์ด — จอกว้างจัดเป็นคอลัมน์ · iPhone (< 768px) เรียงลงเป็นการ์ด · ตัวหนังสือ ≥ 14px · เป้ากด ≥ 44px */
   .te-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px; margin-bottom: 16px; }
   .te-bar .grow { flex: 1 1 240px; min-width: 0; }
@@ -2641,6 +2670,42 @@
           </div>
         </section>
 
+        <!-- ============ ร้านออนไลน์ (migration 086 + 088) ============ -->
+        <section class="section" id="sec-webshop" hidden aria-label="ร้านออนไลน์ ออเดอร์เว็บ สินค้าบนเว็บ ค่าส่ง ตั้งค่า">
+          <div class="toolbar calc-clear">
+            <div class="seg" id="shpTabs" role="group" aria-label="ส่วนของหน้าร้านออนไลน์" hidden><button type="button" data-tab="orders" aria-pressed="true">ออเดอร์</button><button type="button" data-tab="items" aria-pressed="false">สินค้าบนเว็บ</button><button type="button" data-tab="ship" aria-pressed="false">ค่าส่ง</button><button type="button" data-tab="settings" aria-pressed="false">ตั้งค่า</button></div>
+            <button class="btn" id="shpRefresh" type="button">↻ รีเฟรช</button>
+            <span class="hint" id="shpStamp" role="status" aria-live="polite" style="margin:0;"></span>
+          </div>
+          <div id="shpAlert"></div>
+          <div id="shpPane-orders">
+            <div id="shpFlags"></div>
+            <div id="shpFilter" role="group" aria-label="กรองตามสถานะ"></div>
+            <div class="toolbar"><input type="search" id="shpSearch" class="input grow" placeholder="ค้นเลขออเดอร์ ชื่อ เบอร์ หรือเลขพัสดุ" autocomplete="off" aria-label="ค้นออเดอร์"></div>
+            <div class="tablewrap" tabindex="0" aria-label="ออเดอร์เว็บ">
+              <table class="data">
+                <thead><tr><th>เลขออเดอร์</th><th class="col-ph">สั่งเมื่อ</th><th>ผู้ซื้อ</th><th class="col-ph">รับ / ชำระ</th><th class="num">ยอด (บาท)</th><th>สถานะ</th></tr></thead>
+                <tbody id="shpRows"></tbody>
+              </table>
+            </div>
+            <div class="hint">หน้านี้โหลดใหม่เองทุก 1 นาทีขณะเปิดอยู่</div>
+          </div>
+          <div id="shpPane-items" hidden>
+            <div class="alert alert-plain">ลูกค้าสั่งได้เฉพาะรุ่นที่เปิดขาย · รุ่นที่ติดโปรที่กำลังรันหรือซ่อนจากเว็บจะสั่งไม่ได้ · ขายบนเว็บได้ = สต็อก − เว็บจอง − กันไว้หน้าร้าน</div>
+            <div class="alert alert-red wk-red" id="shpNoSizeRule">ไม่กรอกน้ำหนักและขนาดกล่อง = ลูกค้าเลือกได้แค่รับที่ร้าน (สั่งแบบจัดส่งไม่ได้)</div>
+            <div class="hint">น้ำหนัก = รวมกล่องและวัสดุกันกระแทก · ขนาด = กว้าง + ยาว + สูง ของกล่องที่แพ็กแล้ว · ติ๊ก "ใส่รวมกล่องได้" เฉพาะของชิ้นเล็กที่ใส่กล่องเดียวกับชิ้นอื่นได้ · ราคาต่อชิ้นเกินวงเงินประกันสูงสุด (แท็บค่าส่ง) หรือกล่องใหญ่เกินตารางค่าส่ง = รับที่ร้านเท่านั้น</div>
+            <div class="toolbar"><input type="search" id="shpItemSearch" class="input grow" placeholder="ค้นชื่อรุ่นหรือ SKU" autocomplete="off" aria-label="ค้นสินค้า"><label class="shp-check"><input type="checkbox" id="shpItemAll"> แสดงทุกรุ่น</label></div>
+            <div class="tablewrap" tabindex="0" aria-label="สินค้าบนเว็บ">
+              <table class="data">
+                <thead><tr><th>สินค้า</th><th>ขายบนเว็บ</th><th>กล่องพัสดุ</th><th>กันไว้หน้าร้าน</th><th class="col-ph">จำนวน</th><th></th></tr></thead>
+                <tbody id="shpItemRows"></tbody>
+              </table>
+            </div>
+          </div>
+          <div id="shpPane-ship" hidden><div id="shpShipBox"></div></div>
+          <div id="shpPane-settings" hidden><div id="shpSetBox"></div></div>
+        </section>
+
         <!-- ============ ราคาและโปรโมชัน (migration 035) ============ -->
         <section class="section" id="sec-catalog" hidden aria-label="ราคาและโปรโมชัน รายการสินค้าตามประเภท">
           <div id="catAlert"></div>
@@ -3602,6 +3667,8 @@ const SECTIONS = [
   { id: 'bills',    hash: 'bills',         group: 'การขาย',      icon: 'bills', label: 'ประวัติบิล', key: '5' },
   // P = ราคา/โปร · migration 035 · staff ดูได้ owner/admin แก้ได้ (ไม่ใช้ manager: ข้อมูลราคา/โปรที่บอทบอกลูกค้า พนักงานหน้าร้านต้องเห็นเหมือนกัน)
   { id: 'catalog',  hash: 'catalog',       group: 'การขาย',      icon: 'catalog', label: 'ราคา / โปรโมชัน', key: 'P' },
+  // R = ร้านออนไลน์ (migration 086) — ทีมงานทุกคนเห็นออเดอร์ · สินค้า/ค่าส่ง/ตั้งค่า/ยืนยันเงิน = เจ้าของ+ผู้ดูแล (ด่านจริงอยู่ที่ฐาน)
+  { id: 'webshop',  hash: 'webshop',       group: 'การขาย',      icon: 'webshop', label: 'ร้านออนไลน์', key: 'R' },
   { id: 'booking',  hash: 'booking',       group: 'ห้องซ้อมและลูกค้า', icon: 'booking', label: 'จองห้องซ้อม', key: '6' },
   { id: 'customers',hash: 'customers',     group: 'ห้องซ้อมและลูกค้า', icon: 'customers', label: 'ข้อมูลลูกค้า', key: '7' },
   // L = คอร์สเรียน (migration 047) — เฉพาะทีมงานที่มีแถว admins · ครูล้วนยังไม่มีหน้าจอ (P1b) · ไม่ใช้ E/F/D (Alt+E/F/D ของ Chrome บนวินโดวส์เป็นเมนูเบราว์เซอร์)
@@ -3627,6 +3694,7 @@ const NAV_ICONS = {
   moves:     '<path d="M3 5h9M3 9.5h6M3 14h5"/><circle cx="14" cy="13" r="3.75"/><path d="M14 11v2.2l1.4 1"/>',
   pos:       '<path d="M2 3.5h2.5l2 9.5h9l1.5-7H5.5"/><path d="M7.5 16.5h1M14 16.5h1"/>',
   bills:     '<path d="M4.5 2.5h11v15l-2.75-1.75L10 17.5l-2.75-1.75L4.5 17.5z"/><path d="M7.5 7h5M7.5 10.5h5"/>',
+  webshop:   '<path d="M4 7h12l1 10.5H3z"/><path d="M7 9V5.5L8.5 3h3L13 5.5V9"/>',
   booking:   '<rect x="2.5" y="3.5" width="15" height="13"/><circle cx="9" cy="10" r="4"/><path d="M9 10h.01M15 6v5l-2 2"/>',
   customers: '<circle cx="8" cy="7" r="3"/><path d="M2.5 17c0-3.3 2.5-5.5 5.5-5.5s5.5 2.2 5.5 5.5"/><path d="M13 4.2a3 3 0 0 1 0 5.6M14.5 11.8c1.9.7 3 2.6 3 5.2"/>',
   daily:     '<path d="M3 17h14M5.5 14V9M10 14V5M14.5 14v-3"/>',
@@ -3737,6 +3805,7 @@ async function handleAuthState(session) {
   if (!session) {
     opsReset();                     // ออกจากระบบ = ล้าง Ops Board ออกจากหน้า (ข้อมูลภายในร้าน)
     waReset();                      // และล้างหมวดบัญชีเว็บ (รายชื่อผู้รับข่าวสาร/ชื่อเล่นของผู้ใช้ไม่ค้างหน้าจอ)
+    shpReset();                     // และล้างร้านออนไลน์ (ชื่อ/เบอร์/ที่อยู่ผู้ซื้อ เลขบัญชี)
     catReset();                     // และล้างหมวดราคา/โปรโมชัน (แถบย้อนกลับ ฟอร์มที่พิมพ์ค้าง)
     wbReset();                      // และล้างแผง "จองออนไลน์" (ค่าตั้งการจองเว็บ/สถานะซิงก์ที่โหลดไว้)
     workReset();                    // และล้างงานของฉัน/คำขอ (ใบงาน ประวัติ รูปหลักฐาน ฟอร์มที่พิมพ์ค้าง)
@@ -3817,7 +3886,7 @@ async function handleAuthState(session) {
   } else if (sec && !sectionAllowed(sec)) showSection(HOME, 'replace');
   // เข้าหมวดซ้ำเฉพาะตอนเข้า/สลับบัญชีจริง — supabase-js ส่ง SIGNED_IN ซ้ำด้วย session เดิมทุกครั้งที่กลับมาที่แท็บ (และตอนต่ออายุ token)
   // ถ้าเข้าหมวดซ้ำตอนนั้น closeDetail() จะปิดแผง/ฟอร์มที่เปิดค้าง (เช่นแถบเพิ่มสินค้า) ทุกครั้งที่สลับหน้าต่าง · ข้อมูลเก็บตกโดย resyncAll อยู่แล้ว
-  else if (prevUser !== currentUserId && ['daily', 'activity', 'admin', 'mail', 'calendar', 'webacct'].includes(current)) showSection(current, 'none');
+  else if (prevUser !== currentUserId && ['daily', 'activity', 'admin', 'mail', 'calendar', 'webacct', 'webshop'].includes(current)) showSection(current, 'none');
 
   loadAll();
   loadStaffHome();
@@ -3912,6 +3981,7 @@ async function resyncAll() {
   if (current === 'calendar') loadCalendar();
   if (current === 'transfer') loadTransfer(); else trLoadUnseen();
   if (current === 'teach') loadTeach();
+  if (current === 'webshop') shpLoad();
   if (current === 'ops') loadOps();
   if (current === 'mail') loadMailList();      // เดิมรีโหลดโดยผลข้างเคียงของ SIGNED_IN ซ้ำตอนกลับมาที่แท็บ (ที่ปิดแผงค้างด้วย) — ตอนนี้ต้องเรียกตรงนี้เอง
   loadWork();
@@ -5789,6 +5859,7 @@ function renderCart() {
       return '<tr' + (idx === cartSel ? ' class="sel"' : '') + ' onclick="cartSel=' + idx + ';markCartSel()">' +
         '<td><strong>' + nwWords(item.name) + '</strong><div class="sub">' + nwWords(item.sku + ' · คงเหลือ ' + stock) + '</div>' +
           (over ? '<div class="st st-warn" style="margin-top:4px;">⚠ ขายมากกว่ายอดคงเหลือ — ตรวจสต็อกจริงก่อนส่งมอบ</div>' : '') +
+          (webResvHit(item) ? '<div class="wk-red web-resv" style="margin-top:4px;">⚠ ชนออเดอร์เว็บ: เว็บจอง ' + webResvHit(item).held + ' · ขายหน้าร้านได้ ' + webResvHit(item).free + '</div>' : '') +
           (hasSerials(item) ? '<div class="serials">' + item.serials.map((s, si) =>
             '<span class="serial">🔖 ' + escapeHtml(s) + '<button type="button" onclick="event.stopPropagation(); removeUnitFromCart(' + idx +
             ', \'' + item.unit_ids[si] + '\')" aria-label="เอาซีเรียลนี้ออก" title="เอาซีเรียลนี้ออก">✕</button></span>').join('') + '</div>' : '') +
@@ -5920,6 +5991,11 @@ async function submitSale() {
   const note = document.getElementById('saleNoteInput').value.trim() || null;
 
   submittingSale = true;
+  // ออเดอร์เว็บอาจเพิ่งจองของ — ดึงล่าสุดก่อนตัดสิน (เตือนอย่างเดียว · ดึงไม่ได้ = ขายต่อได้ตามปกติ)
+  const resvUid = currentUserId;
+  const resvOk = await webResvLoad();
+  if (resvUid !== currentUserId) { submittingSale = false; return; }
+  if (resvOk && webResvAsk(cart.map(c => c.product_id + ':' + c.qty).join())) { submittingSale = false; renderCart(); return; }
   const btn = document.getElementById('saveSaleBtn');
   btn.disabled = true;
 
@@ -6217,7 +6293,8 @@ function showSection(id, mode) {
     if (id === 'transfer') { renderTransfer(); loadTransfer(); }
     if (id === 'teach') { renderTeach(); loadTeach(); }
     if (id === 'mail') loadMailList();
-    if (id === 'pos') renderSellers();
+    if (id === 'pos') { renderSellers(); webResvLoad().then(ok => { if (ok && current === 'pos') renderCart(); }); }
+    if (id === 'webshop') shpShow();
     if (id === 'calendar') loadCalendar();
     if (id === 'discord') dcOpen();
   }
@@ -8540,6 +8617,869 @@ function waReset() {
   waEl('waOrphanGo').addEventListener('click', () => waConfirm('orphans'));
 })();
 
+// ===========================================================================
+// ร้านออนไลน์ (#webshop · migration 086 + 088) — ออเดอร์เว็บ · สินค้าบนเว็บ · ค่าส่ง · ตั้งค่า
+//   สิทธิ์จริงอยู่ที่ฐาน (ฟังก์ชัน web_order_* / web_shop_*_set ตรวจเอง) หน้าจอแค่ซ่อน/ล็อกให้ตรงกัน
+//   ทุกทีมงานอ่านออเดอร์ได้ + ออกบิล/ส่ง/ปิดงาน · ยืนยันรับเงิน/ยกเลิก/ลงบิลแทน/สินค้า/ตั้งค่า = เจ้าของ+ผู้ดูแล · บัญชีรับเงินและการเปิดสวิตช์ = เจ้าของ
+//   ชื่อ/เบอร์/ที่อยู่/หมายเหตุมาจากคนทั่วไปที่ไม่ล็อกอิน = ไม่น่าไว้ใจ → escapeHtml ทุกจุด · ห้าม console.log ข้อมูลผู้ซื้อ
+// ===========================================================================
+const SHP_ST = {
+  pending: ['รอชำระ', 'st-warn'], paid: ['จ่ายแล้ว รอส่ง', 'st-ok'], review: ['ต้องตรวจ', 'st-bad'], shipped: ['ส่งแล้ว / พร้อมรับ', 'st-ok'],
+  completed: ['เสร็จสิ้น', 'st-ok'], expired: ['หมดเวลา', ''], cancelled: ['ยกเลิก', ''],
+};
+const SHP_PAY = { qr: 'โอนเข้าบัญชีร้าน', beam: 'ผ่อน Beam' };
+const SHP_SALE_PAY = { qr: 'โอน', beam: 'ผ่อน Beam' };       // ค่าวิธีชำระในบิล (web_order_ship ใช้ค่าเดียวกัน)
+const SHP_KIND = {
+  create: 'สร้างออเดอร์', confirm_payment: 'ทีมงานยืนยันรับเงิน', beam_paid: 'Beam แจ้งจ่าย', beam_extra: 'Beam แจ้งจ่ายซ้ำ/เพิ่ม',
+  cancel: 'ยกเลิก', ship: 'ออกบิล + ส่ง', complete: 'ลูกค้าได้ของแล้ว', bill_voided: 'บิลถูกยกเลิก', bill_replaced: 'ลงบิลแทน', expire: 'หมดเวลา',
+};
+const SHP_REASON = {
+  forbidden: 'ฐานข้อมูลไม่อนุญาต (สิทธิ์ของบัญชีนี้ไม่พอ)', not_found: 'ไม่พบออเดอร์/สินค้านี้แล้ว', already_paid: 'ออเดอร์นี้บันทึกว่าจ่ายแล้ว ไม่มีอะไรเปลี่ยน',
+  bad_status: 'สถานะออเดอร์เปลี่ยนไปแล้ว ทำขั้นนี้ไม่ได้', bad_amount: 'ยอดไม่ถูกต้อง — ออเดอร์ที่ต้องตรวจ ยอดต้องเท่ายอดออเดอร์', bill_voided: 'บิลของออเดอร์นี้ถูกยกเลิก — ใช้ "ลงบิลแทน" หรือยกเลิกออเดอร์',
+  not_enough: 'ของไม่พอ', reason_required: 'ต้องใส่เหตุผล (ไม่เกิน 300 ตัวอักษร)', tracking_required: 'ต้องใส่เลขพัสดุ (ไม่เกิน 60 ตัวอักษร)',
+  bad_units: 'ซีเรียลที่ส่งไม่ตรงกับรายการในออเดอร์', units_required: 'ต้องยิงซีเรียลให้ครบ', owner_only: 'เฉพาะเจ้าของร้าน', unknown_key: 'ฐานข้อมูลไม่รู้จักช่องที่ส่ง',
+  bad_input: 'ข้อมูลที่ส่งไม่ถูกต้อง', qr_image_missing: 'ไม่พบไฟล์รูป QR ในที่เก็บ — อัปโหลดใหม่',
+  bad_size: 'ต้องกรอกน้ำหนักและขนาดทั้งคู่ หรือเว้นว่างทั้งคู่', bad_rates: 'ตารางค่าส่งไม่ถูกต้อง — น้ำหนักและขนาดต้องเพิ่มขึ้นทุกแถว และราคาต้องมากกว่า 0',
+  combo_not_covered: 'ตารางค่าส่งไม่มีแถวที่รับกล่องรวมขนาดนี้ได้ — แก้ตารางค่าส่งหรือขนาดกล่องรวม',
+};
+const SHP_ORDER_COLS = 'id, order_no, status, pay_method, delivery, buyer_name, buyer_phone, ship_address, subtotal, ship_fee, total, expires_at, is_test, paid_at, paid_amount, sale_id, void_sale_id, status_before_void, tracking_no, shipped_at, completed_at, cancelled_at, cancel_reason, pii_purged_at, created_at, ship_province, ship_zone, ship_boxes, web_order_items(product_id, sku, name, qty, unit_price, line_total)';   // ไม่ดึง token_hash / client_key
+const SHP_FILTERS = [['open', 'งานค้าง'], ['all', 'ทั้งหมด'], ['pending', 'รอชำระ'], ['paid', 'รอส่ง'], ['review', 'ต้องตรวจ'], ['refund', 'ต้องคืนเงิน'], ['shipped', 'ส่งแล้ว'], ['completed', 'เสร็จสิ้น'], ['expired', 'หมดเวลา'], ['cancelled', 'ยกเลิก']];
+const SHP_POLL_MS = 60000;
+const SHP_QR_BUCKET = 'web-shop-qr';
+const SHP_ITEM_COLS = 'product_id, enabled, ship_kg, ship_cm, combinable, keep_qty';
+const SHP_RATE_COLS = 'max_kg, max_cm, bkk, upc';
+const SHP_ZONE = { bkk: 'กรุงเทพฯ และปริมณฑล', upc: 'ต่างจังหวัด' };
+
+function shpBlank() {
+  return { tab: 'orders', filter: 'open', q: '', orders: [], extra: {}, loaded: false, missing: false, det: null,
+    items: null, iq: '', iall: false, edit: {}, set: null, setBusy: false, ship: null, shipBusy: false };
+}
+let shp = shpBlank();
+let shpTok = 0;                       // ขยับตอนรีเซ็ต: ผลโหลดของคนก่อนถูกทิ้ง
+let shpListReq = 0;
+const shpEl = id => document.getElementById(id);
+const shpStale = (tok, uid) => tok !== shpTok || uid !== currentUserId;
+const shpMissing = e => !!e && (e.code === '42P01' || e.code === 'PGRST205' || e.code === 'PGRST200');
+const shpBaht = n => formatMoney(n) + ' บาท';
+function shpWhen(iso) { return iso ? new Date(iso).toLocaleString('th-TH', { timeZone: 'Asia/Bangkok', day: 'numeric', month: 'short', year: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false }) : '—'; }
+const shpEff = o => o.status === 'pending' && Date.parse(o.expires_at) <= Date.now() ? 'expired' : o.status;
+const shpRefundDue = o => o.status === 'cancelled' && !!o.paid_at;
+const shpBadge = o => { const s = SHP_ST[shpEff(o)] || [o.status, '']; return '<span class="st ' + s[1] + '">' + escapeHtml(s[0]) + '</span>'; };
+const shpName = o => o.pii_purged_at ? 'ลบข้อมูลผู้ซื้อแล้ว' : (o.buyer_name || '—');
+function shpAmount(raw) {              // "1,234.50" → 1234.5 · ผิดรูป/ว่าง → null
+  const t = String(raw || '').replace(/[,\s฿]/g, '');
+  return /^\d{1,9}(\.\d{1,2})?$/.test(t) ? Number(t) : null;
+}
+function shpReasonText(r, data) {
+  let t = SHP_REASON[r] || ('ฐานข้อมูลตอบว่า ' + r);
+  if (r === 'too_big_to_combine' && data) t = 'ใส่รวมกล่องไม่ได้ — ต้องกรอกน้ำหนักและขนาด และไม่เกิน ' + Number(data.combo_max_kg) + ' กก. / ' + Number(data.combo_max_cm) + ' ซม. (แก้ขนาด หรือเอาติ๊ก "ใส่รวมกล่องได้" ออก)';
+  if (data && data.product_id) { const p = products.find(x => x.id === data.product_id); if (p) t += ' — ' + p.name; }
+  return t;
+}
+
+// ── จำนวนที่ออเดอร์เว็บกันไว้ (สูตรเดียวกับ web_shop_reserved: pending ที่ยังไม่หมดเวลา · paid · review) ──
+function shpReservedMap(orders) {
+  const m = {};
+  (orders || []).forEach(o => {
+    const s = shpEff(o);
+    if (s !== 'pending' && s !== 'paid' && s !== 'review') return;
+    (o.web_order_items || []).forEach(i => { m[i.product_id] = (m[i.product_id] || 0) + (Number(i.qty) || 0); });
+  });
+  return m;
+}
+
+// ── โหลดรายการออเดอร์ ──
+async function shpLoad() {
+  if (!currentUserId) return;
+  const tok = shpTok, uid = currentUserId, req = ++shpListReq, btn = shpEl('shpRefresh');
+  btn.disabled = true; btn.textContent = 'กำลังโหลด…';
+  try {
+    const [o, ev] = await Promise.all([
+      db.from('web_orders').select(SHP_ORDER_COLS).order('created_at', { ascending: false }).limit(500),
+      db.from('web_order_events').select('order_id').eq('kind', 'beam_extra'),
+    ]);
+    if (shpStale(tok, uid) || req !== shpListReq) return;
+    if (o.error) {
+      if (shpMissing(o.error)) { shp.missing = true; shpEl('shpAlert').innerHTML = '<div class="alert alert-warn">ยังไม่ได้รัน migration 086 ในฐานข้อมูล — หน้านี้จึงยังไม่มีข้อมูล</div>'; shpRender(); return; }
+      console.error('[Shop orders]', o.error.code || 'error');
+      shpEl('shpAlert').innerHTML = '<div class="alert alert-red wk-red">โหลดออเดอร์ไม่สำเร็จ: ' + escapeHtml(o.error.message) + '</div>';
+      showFatalError('โหลดออเดอร์เว็บไม่สำเร็จ: ' + o.error.message);
+      return;
+    }
+    shp.missing = false; shp.loaded = true; shp.orders = o.data || [];
+    shp.extra = {}; (ev.data || []).forEach(e => { shp.extra[e.order_id] = true; });
+    shpEl('shpAlert').innerHTML = ev.error ? '<div class="alert alert-warn">โหลดรายการ Beam จ่ายซ้ำไม่สำเร็จ — เปิดดูประวัติรายออเดอร์</div>' : '';
+    shpEl('shpStamp').textContent = 'อัปเดตล่าสุด ' + new Date().toLocaleTimeString('th-TH', { hour12: false, timeZone: 'Asia/Bangkok' }) + ' · ' + shp.orders.length + ' ออเดอร์' + (shp.orders.length >= 500 ? ' (แสดง 500 ล่าสุด)' : '');
+    webResv = shpReservedMap(shp.orders);
+    shpRender();
+  } catch (e) {
+    console.error('[Shop orders]', 'network');
+    if (!shpStale(tok, uid)) showFatalError('โหลดออเดอร์เว็บไม่สำเร็จ: ' + ((e && e.message) || 'เชื่อมต่อไม่ได้'));
+  } finally {
+    if (req === shpListReq) { btn.disabled = false; btn.textContent = '↻ รีเฟรช'; }
+  }
+}
+function shpMatch(o, f) {
+  const s = shpEff(o);
+  if (f === 'all') return true;
+  if (f === 'refund') return shpRefundDue(o);
+  if (f === 'open') return s === 'pending' || s === 'paid' || s === 'review' || shpRefundDue(o);
+  return s === f;
+}
+
+function shpRender() {
+  const mgr = isManager();
+  if (!mgr && shp.tab !== 'orders') shp.tab = 'orders';
+  shpEl('shpTabs').hidden = !mgr;
+  document.querySelectorAll('#shpTabs button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.tab === shp.tab)));
+  ['orders', 'items', 'ship', 'settings'].forEach(t => { shpEl('shpPane-' + t).hidden = shp.tab !== t; });
+  if (shp.tab === 'orders') shpRenderOrders();
+  if (shp.tab === 'items') shpRenderItems();
+}
+
+function shpRenderOrders() {
+  const refunds = shp.orders.filter(shpRefundDue), extras = shp.orders.filter(o => shp.extra[o.id]);
+  let flags = '';
+  if (refunds.length) flags += '<div class="alert alert-red wk-red">ต้องคืนเงิน ' + refunds.length + ' ออเดอร์ (ยกเลิกหลังเงินเข้าแล้ว) — ดูตัวกรอง "ต้องคืนเงิน" · ระบบยังไม่มีปุ่มบันทึกว่าคืนแล้ว</div>';
+  if (extras.length) flags += '<div class="alert alert-red wk-red">Beam แจ้งจ่ายซ้ำ/เพิ่ม ' + extras.length + ' ออเดอร์: ' + extras.map(o => escapeHtml(o.order_no)).join(', ') + ' — ตรวจยอดใน Beam ว่าลูกค้าถูกตัดเงินกี่ครั้ง</div>';
+  shpEl('shpFlags').innerHTML = flags;
+  shpEl('shpFilter').innerHTML = SHP_FILTERS.map(f => {
+    const n = shp.orders.filter(o => shpMatch(o, f[0])).length;
+    return '<button type="button" class="btn btn-sm" data-f="' + f[0] + '" aria-pressed="' + (shp.filter === f[0]) + '">' + f[1] + ' ' + n + '</button>';
+  }).join('');
+  const q = shp.q.trim().toLowerCase();
+  const rows = shp.orders.filter(o => shpMatch(o, shp.filter))
+    .filter(o => !q || [o.order_no, o.buyer_name, o.buyer_phone, o.tracking_no].some(v => String(v || '').toLowerCase().includes(q)));
+  shpEl('shpRows').innerHTML = rows.length ? rows.map(o =>
+    '<tr data-shp="' + escapeHtml(o.id) + '"><td><button type="button" class="btn btn-sm" data-shp-open="' + escapeHtml(o.id) + '">' + escapeHtml(o.order_no) + '</button>' +
+      (o.is_test ? ' <span class="st st-warn">ทดสอบ</span>' : '') + '</td>' +
+    '<td class="col-ph">' + shpWhen(o.created_at) + '</td>' +
+    '<td>' + escapeHtml(shpName(o)) + '</td>' +
+    '<td class="col-ph">' + (o.delivery === 'ship' ? 'จัดส่ง' : 'รับที่ร้าน') + ' · ' + escapeHtml(SHP_PAY[o.pay_method] || o.pay_method) + '</td>' +
+    '<td class="num">' + formatMoney(o.total) + '</td>' +
+    '<td>' + shpBadge(o) + (shpRefundDue(o) ? ' <span class="st st-bad">ต้องคืนเงิน</span>' : '') + (o.void_sale_id ? ' <span class="st st-bad">บิลถูกยกเลิก</span>' : '') +
+      (shp.extra[o.id] ? ' <span class="st st-bad">Beam จ่ายซ้ำ</span>' : '') + '</td></tr>').join('')
+    : '<tr><td colspan="6"><div class="empty">' + (shp.loaded ? 'ไม่มีออเดอร์ในตัวกรองนี้' : shp.missing ? 'ยังใช้ไม่ได้' : 'กำลังโหลด…') + '</div></td></tr>';
+}
+
+// ── กล่องพัสดุของออเดอร์ (ฐานคิดไว้ตอนสั่ง · web_orders.ship_boxes) ──
+const shpBoxes = o => Array.isArray(o.ship_boxes) ? o.ship_boxes : [];
+const shpInsured = o => shpBoxes(o).filter(b => Number(b.insurance) > 0);
+// เตือนก่อนส่ง: ค่าประกันเก็บจากลูกค้าแล้ว ร้านต้องซื้อกับ KEX จริง
+function shpInsureAlert(o) {
+  const l = shpInsured(o);
+  return l.length ? '<div class="alert alert-red wk-red shp-insure-top">ต้องซื้อประกันกับ KEX: ' + l.map(b => 'กล่องที่ ' + (+b.no) + ' วงเงิน ' + shpBaht(b.value)).join(' · ') + '</div>' : '';
+}
+function shpBoxesHtml(o, eff) {
+  if (o.delivery !== 'ship') return '';
+  const boxes = shpBoxes(o), off = eff === 'expired' || eff === 'cancelled';
+  const h = '<h3 class="wb-h">แพ็กของ ' + boxes.length + ' กล่อง</h3><dl class="kv"><dt>ส่งจังหวัด</dt><dd class="shp-wrap">' + (o.pii_purged_at ? 'ลบแล้ว' : escapeHtml(o.ship_province || '—')) +
+    '</dd><dt>โซนค่าส่ง</dt><dd>' + escapeHtml(SHP_ZONE[o.ship_zone] || o.ship_zone || '—') + '</dd></dl>';
+  if (!boxes.length) return h + '<div class="alert alert-red wk-red">ออเดอร์นี้ไม่มีข้อมูลกล่อง — ตรวจค่าส่งและมูลค่าของเองก่อนส่ง</div>';
+  return h + boxes.map(b => {
+    const size = b.size_cm === null || b.size_cm === undefined ? '' : ' · ขนาด ' + Number(b.size_cm) + ' ซม.';
+    const ins = !(Number(b.insurance) > 0) ? '<div class="sub">ไม่ต้องซื้อประกัน · มูลค่าของในกล่อง ' + shpBaht(b.value) + '</div>'
+      : off ? '<div class="sub">ค่าประกันในออเดอร์ ' + shpBaht(b.insurance) + ' — ออเดอร์นี้ไม่ต้องส่ง</div>'
+      : '<div class="shp-insure wk-red">ต้องซื้อประกันกับ KEX วงเงิน ' + shpBaht(b.value) + ' (ค่าประกันที่คิดจากลูกค้า ' + shpBaht(b.insurance) + ')</div>';
+    return '<div class="shp-box" data-box="' + (+b.no) + '"><h4>กล่องที่ ' + (+b.no) + ' จาก ' + boxes.length + (b.kind === 'combo' ? ' · กล่องรวม' : '') + '</h4>' +
+      '<ul>' + (b.items || []).map(i => '<li>' + escapeHtml(i.name) + ' × ' + (+i.qty) + ' <span class="sub">(' + escapeHtml(i.sku) + ')</span></li>').join('') + '</ul>' +
+      '<div>น้ำหนัก ' + Number(b.weight_kg) + ' กก.' + size + ' · คิดแถวไม่เกิน ' + Number(b.rate_kg) + ' กก. / ' + Number(b.rate_cm) + ' ซม. · ค่าส่ง ' + shpBaht(b.fee) + '</div>' + ins + '</div>';
+  }).join('');
+}
+// ค่าจัดส่งรวม = ค่าส่ง + ประกันของทุกกล่อง
+function shpFeeSplit(o) {
+  const b = shpBoxes(o), sum = k => b.reduce((s, x) => s + (Number(x[k]) || 0), 0);
+  return b.length ? ' <span class="sub">(ค่าส่ง ' + formatMoney(sum('fee')) + ' + ประกัน ' + formatMoney(sum('insurance')) + ')</span>' : '';
+}
+
+// ── รายละเอียดออเดอร์ (แผงขวา — ไม่ใช่ dialog เครื่องยิงจึงยิงซีเรียลได้) ──
+function shpOpen(id) {
+  const o = shp.orders.find(x => x.id === id);
+  if (!o) { showToast('⚠️ ไม่พบออเดอร์นี้แล้ว กดรีเฟรช'); return; }
+  shp.det = { id, mode: null, picked: {}, tracking: '', reason: '', amount: '', note: '', loaded: false, busy: false, events: [], payments: [], sale: null, units: [], err: '' };
+  openDetail('ออเดอร์ ' + o.order_no, '<div id="shpDet"><div class="empty">กำลังโหลด…</div></div>');
+  shpDetLoad();
+}
+const shpDetAlive = d => d === shp.det && !!shpEl('shpDet') && detailOpen();
+async function shpDetLoad() {
+  const d = shp.det, tok = shpTok, uid = currentUserId;
+  const o = d && shp.orders.find(x => x.id === d.id);
+  if (!o) return;
+  try {
+    const pids = (o.web_order_items || []).map(i => i.product_id);
+    const [ev, pay, sale, units] = await Promise.all([
+      db.from('web_order_events').select('id, at, kind, from_status, to_status, note, admins:admin_id(full_name)').eq('order_id', o.id).order('id', { ascending: true }),
+      db.from('web_payment_events').select('id, provider, amount, matched, received_at, admins:admin_id(full_name)').eq('order_id', o.id).order('id', { ascending: true }),
+      o.sale_id || o.void_sale_id ? db.from('sales').select('id, sale_no, total, status').eq('id', o.sale_id || o.void_sale_id).maybeSingle() : Promise.resolve({ data: null }),
+      db.from('product_units').select('id, product_id, serial_no, status').in('product_id', pids),
+    ]);
+    if (shpStale(tok, uid) || !shpDetAlive(d)) return;
+    const bad = [ev, pay, sale, units].find(r => r.error);
+    d.err = bad ? 'โหลดรายละเอียดไม่ครบ: ' + bad.error.message : '';
+    d.events = ev.data || []; d.payments = pay.data || []; d.sale = sale.data || null;
+    d.units = units.data || []; d.unitsOk = !units.error; d.loaded = true;
+    shpDetRender();
+  } catch (e) {
+    console.error('[Shop detail]', 'network');
+    if (!shpStale(tok, uid) && shpDetAlive(d)) { d.err = 'โหลดรายละเอียดไม่สำเร็จ: ' + ((e && e.message) || 'เชื่อมต่อไม่ได้'); shpDetRender(); }
+  }
+}
+// รุ่นที่มีเครื่องรายซีเรียลในระบบ (ทุกสถานะ) = ต้องยิงครบจำนวน (กติกาเดียวกับ web_order_ship)
+const shpSerialItems = (o, d) => (o.web_order_items || []).filter(i => d.units.some(u => u.product_id === i.product_id));
+
+function shpDetRender() {
+  const d = shp.det;
+  if (!d || !shpDetAlive(d)) return;
+  const o = shp.orders.find(x => x.id === d.id);
+  if (!o) { shpEl('shpDet').innerHTML = '<div class="alert alert-warn">ไม่พบออเดอร์นี้ในรายการแล้ว — กดรีเฟรช</div>'; return; }
+  const mgr = isManager(), eff = shpEff(o), paid = o.paid_amount !== null && o.paid_amount !== undefined;
+  const diff = paid && Number(o.paid_amount) !== Number(o.total);
+  let h = '<div>' + shpBadge(o) + (o.is_test ? ' <span class="st st-warn">ออเดอร์ทดสอบ</span>' : '') + '</div>';
+  if (d.err) h += '<div class="alert alert-red wk-red">' + escapeHtml(d.err) + '</div>';
+  if (shpRefundDue(o)) h += '<div class="alert alert-red wk-red">ต้องคืนเงินลูกค้า ' + shpBaht(o.paid_amount || 0) + ' — ออเดอร์ถูกยกเลิกหลังเงินเข้าแล้ว</div>';
+  if (shp.extra[o.id] || d.events.some(e => e.kind === 'beam_extra')) h += '<div class="alert alert-red wk-red">Beam แจ้งจ่ายซ้ำ/เพิ่ม — ตรวจใน Beam ว่าลูกค้าถูกตัดเงินกี่ครั้ง</div>';
+  if (o.void_sale_id) h += '<div class="alert alert-red wk-red">บิล ' + escapeHtml(d.sale ? d.sale.sale_no : '') + ' ของออเดอร์นี้ถูกยกเลิก — ' + (mgr ? 'กด "ลงบิลแทน" หรือยกเลิกออเดอร์ (คืนเงิน)' : 'แจ้งเจ้าของ/ผู้ดูแลให้ลงบิลแทน หรือยกเลิกออเดอร์') + '</div>';
+  if ((eff === 'paid' || eff === 'review') && !o.shipped_at) h += shpInsureAlert(o);      // ส่งไปแล้ว (บิลถูกยกเลิกภายหลัง) ไม่เตือนซ้ำด้านบน
+  h += '<dl class="kv shp-money"><dt>ยอดสินค้า</dt><dd>' + shpBaht(o.subtotal) + '</dd><dt>ค่าจัดส่ง</dt><dd>' + shpBaht(o.ship_fee) + shpFeeSplit(o) + '</dd>' +
+    '<dt>ยอดออเดอร์</dt><dd><strong class="shp-total">' + shpBaht(o.total) + '</strong></dd>' +
+    '<dt>ยอดเงินเข้า</dt><dd>' + (paid ? '<strong class="' + (diff ? 'wk-red' : '') + '">' + shpBaht(o.paid_amount) + (diff ? ' (ไม่ตรงยอดออเดอร์)' : '') + '</strong> · ' + shpWhen(o.paid_at) : 'ยังไม่บันทึก') + '</dd></dl>';
+  h += '<h3 class="wb-h">ผู้ซื้อ</h3>';
+  h += o.pii_purged_at ? '<div class="hint">ลบชื่อ/เบอร์/ที่อยู่แล้วตามระยะเก็บข้อมูล</div>' :
+    '<dl class="kv"><dt>ชื่อ</dt><dd class="shp-wrap">' + escapeHtml(o.buyer_name || '—') + '</dd><dt>เบอร์</dt><dd>' + escapeHtml(o.buyer_phone || '—') + '</dd>' +
+    (o.delivery === 'ship' ? '<dt>ที่อยู่จัดส่ง</dt><dd class="shp-wrap" style="white-space:pre-wrap;">' + escapeHtml(o.ship_address || '—') + '</dd>' : '') + '</dl>';
+  h += '<dl class="kv"><dt>การรับ</dt><dd>' + (o.delivery === 'ship' ? 'จัดส่ง' : 'รับที่ร้าน') + '</dd><dt>ชำระ</dt><dd>' + escapeHtml(SHP_PAY[o.pay_method] || o.pay_method) + '</dd>' +
+    '<dt>สั่งเมื่อ</dt><dd>' + shpWhen(o.created_at) + '</dd>' +
+    (o.status === 'pending' ? '<dt>ชำระภายใน</dt><dd>' + shpWhen(o.expires_at) + (eff === 'expired' ? ' <span class="wk-red">เลยเวลาแล้ว</span>' : '') + '</dd>' : '') +
+    (d.sale && o.sale_id ? '<dt>บิล</dt><dd>' + escapeHtml(d.sale.sale_no) + '</dd>' : '') +
+    (o.shipped_at ? '<dt>ออกบิล/ส่ง</dt><dd>' + shpWhen(o.shipped_at) + '</dd>' : '') +
+    (o.tracking_no ? '<dt>เลขพัสดุ</dt><dd class="shp-wrap">' + escapeHtml(o.tracking_no) + '</dd>' : '') +
+    (o.cancel_reason ? '<dt>เหตุผลยกเลิก</dt><dd class="shp-wrap">' + escapeHtml(o.cancel_reason) + '</dd>' : '') + '</dl>';
+  h += '<h3 class="wb-h">สินค้า</h3><table class="data shp-lines"><thead><tr><th>รายการ</th><th class="num">จำนวน</th><th class="num">รวม</th></tr></thead><tbody>' +
+    (o.web_order_items || []).map(i => '<tr><td>' + escapeHtml(i.name) + '<div class="sub">' + escapeHtml(i.sku) + ' · ชิ้นละ ' + formatMoney(i.unit_price) + '</div></td><td class="num">' + (+i.qty) + '</td><td class="num">' + formatMoney(i.line_total) + '</td></tr>').join('') + '</tbody></table>';
+  h += shpBoxesHtml(o, eff);
+  h += '<div id="shpActs">' + (d.loaded ? shpActionsHtml(o, d, mgr, eff) : '') + '</div>';
+  h += '<h3 class="wb-h">การแจ้งชำระ</h3>' + (d.payments.length ? '<ul class="shp-log">' + d.payments.map(p => '<li>' + shpWhen(p.received_at) + ' · ' + escapeHtml(SHP_PAY[p.provider] || p.provider) + ' · ' + shpBaht(p.amount) +
+    (p.matched ? ' · ยอดตรง' : ' · <span class="wk-red">ยอด/วิธีไม่ตรง</span>') + (p.admins ? ' · ' + escapeHtml(p.admins.full_name) : '') + '</li>').join('') + '</ul>' : '<div class="hint">ยังไม่มี</div>');
+  h += '<h3 class="wb-h">ประวัติ</h3>' + (d.events.length ? '<ul class="shp-log">' + d.events.map(e => '<li>' + shpWhen(e.at) + ' · <strong>' + escapeHtml(SHP_KIND[e.kind] || e.kind) + '</strong>' +
+    (e.admins ? ' · ' + escapeHtml(e.admins.full_name) : '') + (e.note ? '<div class="sub shp-wrap">' + escapeHtml(e.note) + '</div>' : '') + '</li>').join('') + '</ul>' : '<div class="hint">ยังไม่มี</div>');
+  shpEl('shpDet').innerHTML = h;
+}
+
+function shpActionsHtml(o, d, mgr, eff) {
+  let h = '';
+  const canPay = (o.status === 'pending' || o.status === 'expired' || (o.status === 'review' && !o.void_sale_id) || (o.status === 'cancelled' && !o.paid_at));
+  const canCancel = ['pending', 'expired', 'review', 'paid'].includes(o.status);
+  if (canPay && mgr) {
+    h += '<h3 class="wb-h">' + (o.status === 'cancelled' ? 'บันทึกเงินที่เข้าหลังยกเลิก' : 'ยืนยันรับเงิน') + '</h3>' +
+      '<div class="hint">เปิดแอปธนาคารแล้วพิมพ์ <strong>ยอดที่เข้าจริง</strong> (ลูกค้าโอนและพิมพ์ยอดเอง ต้องเทียบทุกครั้ง)' + (o.pay_method === 'beam' ? ' · ออเดอร์นี้เป็นผ่อน Beam ปกติ Beam แจ้งเอง กดเองเฉพาะเมื่อตรวจใน Beam แล้ว' : '') + '</div>' +
+      '<label class="field">ยอดเงินเข้า (บาท)<input class="input" id="shpAmt" inputmode="decimal" autocomplete="off" data-shp-in="amount" value="' + escapeHtml(d.amount) + '"></label>' +
+      '<label class="field">หมายเหตุ (ไม่บังคับ)<input class="input" id="shpNote" maxlength="200" autocomplete="off" data-shp-in="note" value="' + escapeHtml(d.note) + '"></label>' +
+      '<button type="button" class="btn btn-primary" data-shp-act="pay">ตรวจยอดและยืนยัน…</button>';
+  }
+  if (o.status === 'paid' && !o.sale_id) {
+    if (o.is_test && !isOwner()) h += '<div class="alert alert-warn">ออเดอร์ทดสอบ — ออกบิล (ตัดสต็อกจริง) ได้เฉพาะเจ้าของร้าน</div>';
+    else if (d.mode !== 'ship') h += '<h3 class="wb-h">ออกบิลและส่ง</h3><button type="button" class="btn btn-primary" data-shp-act="ship-open">' + (o.delivery === 'ship' ? 'ออกบิล + ใส่เลขพัสดุ…' : 'ออกบิล (พร้อมรับที่ร้าน)…') + '</button>';
+    else h += shpShipForm(o, d, false);
+  }
+  if (o.status === 'review' && o.void_sale_id && mgr) {
+    h += d.mode !== 'replace' ? '<h3 class="wb-h">ลงบิลแทนบิลที่ยกเลิก</h3><button type="button" class="btn btn-primary" data-shp-act="replace-open">ลงบิลแทน…</button>' : shpShipForm(o, d, true);
+  }
+  if (o.status === 'shipped') h += '<h3 class="wb-h">ปิดงาน</h3><button type="button" class="btn" data-shp-act="complete">ลูกค้าได้ของแล้ว…</button>';
+  if (canCancel && mgr) h += '<h3 class="wb-h">ยกเลิก</h3><button type="button" class="btn btn-danger" data-shp-act="cancel">ยกเลิกออเดอร์…</button>';
+  if (!mgr && (canPay || canCancel || o.void_sale_id)) h += '<div class="hint">ยืนยันรับเงิน ยกเลิกออเดอร์ และลงบิลแทน ทำได้เฉพาะเจ้าของร้านหรือผู้ดูแล</div>';
+  return h;
+}
+function shpShipForm(o, d, replace) {
+  if (!d.unitsOk) return '<div class="alert alert-red wk-red">โหลดรายการซีเรียลไม่สำเร็จ ออกบิลไม่ได้ — ปิดแล้วเปิดออเดอร์ใหม่</div>';
+  const serial = shpSerialItems(o, d);
+  let h = '<h3 class="wb-h">' + (replace ? 'ลงบิลแทน' : 'ออกบิลและส่ง') + '</h3>';
+  if (!replace && o.delivery === 'ship') h += '<label class="field">เลขพัสดุ<input class="input" id="shpTrack" maxlength="60" autocomplete="off" data-shp-in="tracking" value="' + escapeHtml(d.tracking) + '"></label>';
+  if (replace) h += '<label class="field">เหตุผลที่ลงบิลแทน<input class="input" id="shpWhy" maxlength="200" autocomplete="off" data-shp-in="reason" value="' + escapeHtml(d.reason) + '"></label>';
+  if (serial.length) {
+    h += '<div class="alert alert-plain">ยิงซีเรียลของเครื่องที่จะส่ง (เครื่องยิง หรือพิมพ์แล้วกด Enter)</div>' +
+      '<div class="toolbar"><input class="input grow" id="shpSerial" autocomplete="off" aria-label="ซีเรียล"><button type="button" class="btn" data-shp-act="serial-add">เพิ่มซีเรียล</button></div>' +
+      serial.map(i => {
+        const got = d.picked[i.product_id] || [];
+        return '<div class="shp-serial"><strong>' + escapeHtml(i.name) + '</strong> — ' + (got.length === +i.qty ? '<span class="st st-ok">ครบ ' + got.length + '/' + (+i.qty) + '</span>' : '<span class="st st-warn">' + got.length + '/' + (+i.qty) + '</span>') +
+          (got.length ? '<div class="serials">' + got.map(u => '<span class="serial">' + escapeHtml(u.serial_no) + '<button type="button" data-shp-unit="' + escapeHtml(u.id) + '" aria-label="เอาซีเรียลนี้ออก">✕</button></span>').join('') + '</div>' : '') + '</div>';
+      }).join('');
+  }
+  if (!replace) h += shpInsureAlert(o);
+  h += '<div class="toolbar" style="margin-top:10px;"><button type="button" class="btn btn-primary" data-shp-act="' + (replace ? 'replace' : 'ship') + '">' + (replace ? 'ตรวจแล้วลงบิลแทน…' : 'ตรวจแล้วออกบิล…') + '</button><button type="button" class="btn" data-shp-act="form-close">ปิดฟอร์ม</button></div>';
+  return h;
+}
+
+// รหัสจากเครื่องยิง/กล้อง/ช่องพิมพ์ → จับคู่กับเครื่องในออเดอร์นี้เท่านั้น
+function shpScanTarget() { return current === 'webshop' && !!shp.det && (shp.det.mode === 'ship' || shp.det.mode === 'replace') && shpDetAlive(shp.det); }
+function shpSerialAdd(code) {
+  const d = shp.det;
+  if (!shpScanTarget()) return;
+  const o = shp.orders.find(x => x.id === d.id), v = String(code || '').trim().toUpperCase();
+  if (!o || !v) return;
+  const u = d.units.find(x => String(x.serial_no).toUpperCase() === v);
+  const no = msg => showToast('⚠️ ' + msg);
+  if (!u) return no('ซีเรียล ' + v + ' ไม่ใช่เครื่องของรุ่นในออเดอร์นี้');
+  if (u.status !== 'in_stock') return no('ซีเรียล ' + u.serial_no + ' ไม่พร้อมขาย (สถานะ ' + u.status + ')');
+  const line = (o.web_order_items || []).find(i => i.product_id === u.product_id);
+  const got = d.picked[u.product_id] || (d.picked[u.product_id] = []);
+  if (got.some(x => x.id === u.id)) return no('ซีเรียล ' + u.serial_no + ' ยิงแล้ว');
+  if (got.length >= +line.qty) return no(line.name + ' ยิงครบ ' + line.qty + ' เครื่องแล้ว');
+  got.push(u);
+  shpDetRender();
+  showToast('✅ ' + line.name + ' · ' + u.serial_no);
+}
+// ซีเรียลครบหรือยัง → { units } | null (แจ้งเอง)
+function shpUnits(o, d) {
+  const units = {};
+  for (const i of shpSerialItems(o, d)) {
+    const got = d.picked[i.product_id] || [];
+    if (got.length !== +i.qty) { showToast('⚠️ ยิงซีเรียล ' + i.name + ' ให้ครบ ' + i.qty + ' เครื่องก่อน (ตอนนี้ ' + got.length + ')'); return null; }
+    units[i.product_id] = got.map(u => u.id);
+  }
+  return { units };
+}
+const shpLinesText = (o, d) => '<ul class="shp-log">' + (o.web_order_items || []).map(i => '<li>' + escapeHtml(i.name) + ' × ' + (+i.qty) + ' = ' + formatMoney(i.line_total) +
+  ((d.picked[i.product_id] || []).length ? '<div class="sub shp-wrap">ซีเรียล ' + d.picked[i.product_id].map(u => escapeHtml(u.serial_no)).join(', ') + '</div>' : '') + '</li>').join('') + '</ul>';
+
+// เรียกฟังก์ชันฐาน 1 ครั้ง: กันกดซ้ำ · บอกผลตามจริง · โหลดใหม่ทุกกรณี (สถานะอาจเปลี่ยนจากคนอื่น)
+async function shpCall(fn, args, title, okText) {
+  const d = shp.det, tok = shpTok, uid = currentUserId;
+  if (!d || d.busy) return;
+  d.busy = true;
+  let res;
+  try { res = await db.rpc(fn, args); }
+  catch (e) { res = { error: { message: (e && e.message) || 'เชื่อมต่อไม่ได้' } }; }
+  d.busy = false;
+  closeConfirm();
+  if (shpStale(tok, uid)) return;
+  const { data, error } = res;
+  if (error) {
+    console.error('[Shop ' + fn + ']', error.code || 'error');
+    showFatalError(title + 'ไม่สำเร็จ: ' + error.message + '\nตรวจสถานะออเดอร์ที่โหลดใหม่ก่อนกดซ้ำ');
+  } else if (data && data.ok === false) {
+    showFatalError(title + 'ไม่สำเร็จ: ' + shpReasonText(data.reason, data));
+  } else {
+    showToast('✅ ' + (typeof okText === 'function' ? okText(data) : okText));
+    if (shp.det === d) { d.mode = null; d.picked = {}; d.amount = ''; d.note = ''; d.tracking = ''; d.reason = ''; }
+  }
+  await shpLoad();
+  if (shp.det === d && shpDetAlive(d)) await shpDetLoad();
+}
+
+function shpAct(act) {
+  const d = shp.det, o = d && shp.orders.find(x => x.id === d.id);
+  if (!o || !d.loaded) return;
+  if (act === 'ship-open' || act === 'replace-open') {
+    if (act === 'replace-open' && !isManager()) return;
+    d.mode = act === 'ship-open' ? 'ship' : 'replace'; d.picked = {}; shpDetRender();
+    focusField(shpEl('shpTrack') || shpEl('shpWhy') || shpEl('shpSerial'));
+    return;
+  }
+  if (act === 'form-close') { d.mode = null; d.picked = {}; shpDetRender(); return; }
+  if (act === 'serial-add') { const el = shpEl('shpSerial'); const v = el ? el.value : ''; if (el) el.value = ''; shpSerialAdd(v); focusField(shpEl('shpSerial')); return; }
+  if (act === 'pay') {
+    if (!isManager()) return;
+    const amt = shpAmount(d.amount);
+    if (amt === null) { showToast('⚠️ ใส่ยอดเงินที่เข้าจริงเป็นตัวเลข (ทศนิยมไม่เกิน 2 ตำแหน่ง)'); focusField(shpEl('shpAmt')); return; }
+    const total = Number(o.total), diff = Math.round((amt - total) * 100) / 100, late = shpEff(o) === 'expired' || o.status === 'cancelled';
+    let warn = '';
+    if (diff !== 0) warn += '<div class="alert alert-red wk-red">ยอดไม่ตรง ' + (diff > 0 ? 'เกิน ' : 'ขาด ') + shpBaht(Math.abs(diff)) + ' — ' + (o.status === 'review' ? 'ฐานจะไม่รับ (ออเดอร์ต้องตรวจ ยอดต้องเท่ากัน)' : 'ออเดอร์จะเป็น "ต้องตรวจ" ไม่นับว่าจ่ายแล้ว') + '</div>';
+    if (late) warn += '<div class="alert alert-red wk-red">' + (o.status === 'cancelled' ? 'ออเดอร์ถูกยกเลิกแล้ว' : 'ออเดอร์หมดเวลาชำระแล้ว') + ' — บันทึกแล้วจะเป็น "ต้องตรวจ"</div>';
+    askConfirm('ยืนยันรับเงิน ' + o.order_no,
+      '<table class="data shp-compare"><tbody><tr><th>ยอดออเดอร์</th><td class="num">' + shpBaht(total) + '</td></tr><tr><th>ยอดเงินเข้า (ที่พิมพ์)</th><td class="num' + (diff !== 0 ? ' wk-red' : '') + '">' + shpBaht(amt) + '</td></tr>' +
+      '<tr><th>ผลต่าง</th><td class="num' + (diff !== 0 ? ' wk-red' : '') + '">' + (diff === 0 ? 'ตรงกัน' : (diff > 0 ? '+' : '−') + formatMoney(Math.abs(diff))) + '</td></tr></tbody></table>' + warn +
+      '<div class="alert alert-red wk-red">ตรวจในแอปธนาคารแล้วว่าเงินเข้าจริง ย้อนกลับจากหน้านี้ไม่ได้</div>', 'ยืนยันรับเงิน',
+      () => shpCall('web_order_confirm_payment', { p_order: o.id, p_amount: amt, p_note: d.note.trim() || null }, 'ยืนยันรับเงิน',
+        r => r && r.status === 'paid' ? 'บันทึกว่าจ่ายแล้ว' : 'บันทึกยอดแล้ว — ออเดอร์อยู่ในสถานะ "ต้องตรวจ"'));
+    return;
+  }
+  if (act === 'cancel') {
+    if (!isManager()) return;
+    askConfirm('ยกเลิกออเดอร์ ' + o.order_no,
+      (o.paid_at ? '<div class="alert alert-red wk-red">มีเงินเข้าแล้ว ' + shpBaht(o.paid_amount || 0) + ' — ยกเลิกแล้วร้านต้องคืนเงินลูกค้า</div>' : '') +
+      '<div class="alert alert-red wk-red">ยกเลิกแล้วกลับมาใช้ออเดอร์นี้ไม่ได้ ของที่กันไว้จะถูกปล่อยคืน</div>' +
+      '<label class="field">เหตุผล (บังคับ)<textarea class="input" id="shpCancelWhy" maxlength="300" rows="3"></textarea></label><div class="wk-red" id="shpCancelErr" role="alert"></div>',
+      'ยกเลิกออเดอร์', async () => {
+        const why = shpEl('shpCancelWhy').value.trim();
+        if (!why) { shpEl('shpCancelErr').textContent = 'ใส่เหตุผลก่อน'; return; }
+        await shpCall('web_order_cancel', { p_order: o.id, p_reason: why }, 'ยกเลิกออเดอร์', r => r && r.refund_due ? 'ยกเลิกแล้ว — ต้องคืนเงินลูกค้า' : 'ยกเลิกแล้ว');
+      });
+    return;
+  }
+  if (act === 'ship') {
+    const track = d.tracking.trim();
+    if (o.delivery === 'ship' && !track) { showToast('⚠️ ใส่เลขพัสดุก่อน'); focusField(shpEl('shpTrack')); return; }
+    const u = shpUnits(o, d);
+    if (!u) return;
+    askConfirm('ออกบิล ' + o.order_no,
+      shpLinesText(o, d) + '<dl class="kv"><dt>บิลสินค้า</dt><dd>' + shpBaht(o.subtotal) + ' · ' + escapeHtml(SHP_SALE_PAY[o.pay_method] || '') + '</dd><dt>ค่าจัดส่ง</dt><dd>' + shpBaht(o.ship_fee) + (Number(o.ship_fee) > 0 ? ' (ลงเป็นรายรับ "ค่าจัดส่ง" แยกจากบิล)' : '') + '</dd>' +
+      (o.delivery === 'ship' ? '<dt>เลขพัสดุ</dt><dd class="shp-wrap">' + escapeHtml(track) + '</dd>' : '') + '</dl>' + shpInsureAlert(o) +
+      '<div class="alert alert-red wk-red">ออกบิลจริงและตัดสต็อกจริง — แก้ได้ด้วยการยกเลิกบิลเท่านั้น</div>', 'ออกบิล',
+      () => shpCall('web_order_ship', { p_order: o.id, p_tracking: o.delivery === 'ship' ? track : null, p_units: Object.keys(u.units).length ? u.units : null }, 'ออกบิล', 'ออกบิลแล้ว'));
+    return;
+  }
+  if (act === 'replace') {
+    if (!isManager()) return;
+    const why = d.reason.trim();
+    if (!why) { showToast('⚠️ ใส่เหตุผลที่ลงบิลแทนก่อน'); focusField(shpEl('shpWhy')); return; }
+    const u = shpUnits(o, d);
+    if (!u) return;
+    const items = (o.web_order_items || []).map(i => Object.assign({ product_id: i.product_id, qty: +i.qty, unit_price: Number(i.unit_price) }, u.units[i.product_id] ? { unit_ids: u.units[i.product_id] } : {}));
+    askConfirm('ลงบิลแทน ' + o.order_no,
+      shpLinesText(o, d) + '<dl class="kv"><dt>บิลสินค้า</dt><dd>' + shpBaht(o.subtotal) + ' · ' + escapeHtml(SHP_SALE_PAY[o.pay_method] || '') + '</dd><dt>เหตุผล</dt><dd class="shp-wrap">' + escapeHtml(why) + '</dd></dl>' +
+      '<div class="alert alert-red wk-red">ออกบิลใหม่และตัดสต็อกจริง · วันที่บิลคงตามบิลเดิม · ค่าส่งลงรายรับคืนเอง</div>', 'ลงบิลแทน',
+      () => shpCall('create_sale_replacing_void', { p_void_sale_id: o.void_sale_id, p_discount: 0, p_payment_method: SHP_SALE_PAY[o.pay_method], p_items: items, p_reason: 'ออเดอร์เว็บ ' + o.order_no + ' — ' + why }, 'ลงบิลแทน', 'ลงบิลแทนแล้ว'));
+    return;
+  }
+  if (act === 'complete') {
+    askConfirm('ปิดงาน ' + o.order_no, '<div>ยืนยันว่าลูกค้าได้รับสินค้าแล้ว</div>', 'ยืนยัน',
+      () => shpCall('web_order_complete', { p_order: o.id }, 'ปิดงาน', 'ปิดงานแล้ว'));
+  }
+}
+
+// ── สินค้าบนเว็บ ──
+async function shpLoadItems() {
+  const tok = shpTok, uid = currentUserId;
+  if (!isManager()) return;
+  const { data, error } = await db.from('web_shop_items').select(SHP_ITEM_COLS);
+  if (shpStale(tok, uid)) return;
+  if (error) { if (!shpMissing(error)) showFatalError('โหลดสินค้าบนเว็บไม่สำเร็จ: ' + error.message); return; }
+  const rows = {}; (data || []).forEach(r => { rows[r.product_id] = r; });
+  const ids = Object.keys(rows).filter(id => rows[id].enabled);
+  let units = {};
+  if (ids.length) {
+    const u = await db.from('product_units').select('product_id, status').in('product_id', ids);
+    if (shpStale(tok, uid)) return;
+    if (u.error) { showFatalError('โหลดซีเรียลไม่สำเร็จ ตัวเลข "ขายบนเว็บได้" อาจเกินจริง: ' + u.error.message); }
+    (u.data || []).forEach(x => { const e = units[x.product_id] || (units[x.product_id] = { n: 0, ready: 0 }); e.n++; if (x.status === 'in_stock') e.ready++; });
+  }
+  shp.items = { rows, units };
+  if (shp.tab === 'items') shpRenderItems();
+}
+function shpItemVal(pid) {
+  const r = (shp.items && shp.items.rows[pid]) || { enabled: false, ship_kg: null, ship_cm: null, combinable: false, keep_qty: 1 };
+  const txt = n => n === null || n === undefined ? '' : String(Number(n));
+  return Object.assign({ enabled: !!r.enabled, ship_kg: txt(r.ship_kg), ship_cm: txt(r.ship_cm), combinable: !!r.combinable, keep_qty: String(r.keep_qty) }, shp.edit[pid] || {});
+}
+const shpHasSize = v => !!(v.ship_kg.trim() && v.ship_cm.trim());
+// ตัวเลขน้ำหนัก/ขนาด: ว่าง → null · มากกว่า 0 ไม่เกิน 999 (ทศนิยมไม่เกิน dec ตำแหน่ง) → ตัวเลข · ผิดรูป → undefined
+function shpSize(raw, dec) {
+  const t = String(raw).trim();
+  if (t === '') return null;
+  const n = new RegExp('^\\d{1,3}(\\.\\d{1,' + dec + '})?$').test(t) ? Number(t) : 0;
+  return n > 0 ? n : undefined;
+}
+function shpRenderItems() {
+  if (!shp.items) { shpEl('shpItemRows').innerHTML = '<tr><td colspan="6"><div class="empty">กำลังโหลด…</div></td></tr>'; return; }
+  const q = shp.iq.trim().toLowerCase(), resv = shpReservedMap(shp.orders);
+  const list = products.filter(p => p.is_active && String(p.category || '').trim().toLowerCase() !== 'demo')
+    .filter(p => q ? (p.name + ' ' + p.sku).toLowerCase().includes(q) : shp.iall || (shp.items.rows[p.id] && shp.items.rows[p.id].enabled) || shp.edit[p.id])
+    .slice(0, 200);
+  shpEl('shpItemRows').innerHTML = list.length ? list.map(p => {
+    const v = shpItemVal(p.id), u = shp.items.units[p.id];
+    const stock = u ? Math.min(qtyOf(p.id), u.ready) : qtyOf(p.id), held = resv[p.id] || 0, keep = Number(v.keep_qty) || 0;
+    return '<tr data-shp-item="' + escapeHtml(p.id) + '"><td>' + escapeHtml(p.name) + '<div class="sub">' + escapeHtml(p.sku) + ' · ' + formatMoney(p.sell_price) + ' บาท' + (Number(p.sell_price) > 0 ? '' : ' <span class="wk-red">ไม่มีราคา สั่งบนเว็บไม่ได้</span>') + '</div></td>' +
+      '<td><label class="shp-check"><input type="checkbox" data-k="enabled"' + (v.enabled ? ' checked' : '') + '> เปิดขาย</label></td>' +
+      '<td><div class="shp-parcel">' +
+        '<label class="field">น้ำหนัก (กก.)<input class="input shp-num" data-k="ship_kg" inputmode="decimal" autocomplete="off" value="' + escapeHtml(v.ship_kg) + '"></label>' +
+        '<label class="field">ก+ย+ส (ซม.)<input class="input shp-num" data-k="ship_cm" inputmode="decimal" autocomplete="off" value="' + escapeHtml(v.ship_cm) + '"></label>' +
+        '<label class="shp-check"><input type="checkbox" data-k="combinable"' + (v.combinable ? ' checked' : '') + '> ใส่รวมกล่องได้</label>' +
+        '<div class="shp-nosize wk-red"' + (shpHasSize(v) ? ' hidden' : '') + '>ยังไม่กรอกขนาด — รับที่ร้านเท่านั้น</div></div></td>' +
+      '<td><input class="input shp-num" data-k="keep_qty" inputmode="numeric" value="' + escapeHtml(v.keep_qty) + '" aria-label="กันไว้หน้าร้าน"></td>' +
+      '<td class="col-ph">สต็อก ' + stock + ' · เว็บจอง ' + held + (v.enabled ? '<div class="sub">ขายบนเว็บได้ ' + Math.max(0, stock - held - keep) + '</div>' : '') + '</td>' +
+      '<td><button type="button" class="btn btn-sm" data-shp-save="' + escapeHtml(p.id) + '"' + (shp.edit[p.id] ? '' : ' disabled') + '>บันทึก</button></td></tr>';
+  }).join('') : '<tr><td colspan="6"><div class="empty">' + (q ? 'ไม่พบสินค้า' : 'ยังไม่มีรุ่นที่เปิดขายบนเว็บ — ค้นชื่อรุ่น หรือติ๊ก "แสดงทุกรุ่น"') + '</div></td></tr>';
+}
+async function shpSaveItem(pid, btn) {
+  if (!isManager()) return;
+  const tok = shpTok, uid = currentUserId;
+  const fail = msg => { btn.disabled = false; showFatalError('บันทึกสินค้าบนเว็บไม่สำเร็จ: ' + msg); };
+  const warn = msg => { btn.disabled = false; showToast('⚠️ ' + msg); };
+  btn.disabled = true;
+  // ฟังก์ชันฐานเขียนทับทุกช่อง → อ่านแถวล่าสุดก่อน ช่องที่ไม่ได้แก้ส่งค่าปัจจุบันของแถว (ไม่ล้าง ไม่ทับของคนอื่น)
+  const cur = await db.from('web_shop_items').select(SHP_ITEM_COLS).eq('product_id', pid).maybeSingle();
+  if (shpStale(tok, uid)) return;
+  if (cur.error) return fail(cur.error.message);
+  if (cur.data) shp.items.rows[pid] = cur.data; else delete shp.items.rows[pid];
+  const v = shpItemVal(pid), kg = shpSize(v.ship_kg, 2), cm = shpSize(v.ship_cm, 1);
+  if (!/^\d{1,3}$/.test(String(v.keep_qty).trim())) return warn('จำนวนกันไว้หน้าร้านต้องเป็นเลข 0–999');
+  if (kg === undefined) return warn('น้ำหนักต้องเป็นตัวเลขมากกว่า 0 ไม่เกิน 999 (ทศนิยมไม่เกิน 2 ตำแหน่ง)');
+  if (cm === undefined) return warn('ขนาดต้องเป็นตัวเลขมากกว่า 0 ไม่เกิน 999 (ทศนิยมไม่เกิน 1 ตำแหน่ง)');
+  if ((kg === null) !== (cm === null)) return warn(SHP_REASON.bad_size);
+  const { data, error } = await db.rpc('web_shop_item_set', { p_product: pid, p_enabled: v.enabled, p_ship_kg: kg, p_ship_cm: cm, p_combinable: v.combinable, p_keep_qty: Number(v.keep_qty) });
+  if (shpStale(tok, uid)) return;
+  if (error || !data || !data.ok) return fail(error ? error.message : shpReasonText(data && data.reason, data));
+  delete shp.edit[pid];
+  showToast('✅ บันทึกแล้ว');
+  await shpLoadItems();
+}
+
+// ── ตั้งค่า ──
+const SHP_SWITCH = [['shop_open', 'เปิดร้านออนไลน์ (ลูกค้าสั่งได้)'], ['qr_on', 'รับ "โอนเข้าบัญชีร้าน"'], ['beam_on', 'รับผ่อนผ่าน Beam']];
+const SHP_BANK = [['bank_name', 'ธนาคาร', 60], ['bank_account_name', 'ชื่อบัญชี', 100], ['bank_account_no', 'เลขบัญชี (ตัวเลขและขีด 10–20 ตัว)', 20]];
+// [คีย์, ป้าย, ชนิด, ต่ำสุด, สูงสุด, ว่างได้]
+const SHP_NUMS = [
+  ['qr_minutes', 'เวลาชำระ: โอน (นาที · 5–10080)', 'int', 5, 10080, true], ['beam_minutes', 'เวลาชำระ: Beam (นาที · 5–1440)', 'int', 5, 1440, true], ['beam_min_total', 'ยอดขั้นต่ำที่ผ่อนได้ (บาท)', 'money', 0, 1e9, true],
+  ['max_qty_per_item', 'สั่งได้สูงสุดต่อรุ่น (1–99)', 'int', 1, 99, false], ['max_pending_per_phone', 'ออเดอร์ค้างต่อเบอร์ (1–20)', 'int', 1, 20, false], ['max_pending_per_client', 'ออเดอร์ค้างต่อเครื่อง (1–50)', 'int', 1, 50, false],
+  ['pii_days', 'ลบข้อมูลผู้ซื้อของออเดอร์ที่ไม่จ่าย หลังกี่วัน (1–3650)', 'int', 1, 3650, false],
+];
+// กติกากล่องรวมและประกัน (แท็บค่าส่ง · บันทึกผ่าน web_shop_settings_set เหมือนกัน)
+const SHP_BOX_NUMS = [
+  ['combo_max_items', 'กล่องรวมใส่ได้สูงสุดกี่ชิ้น (1–20)', 'int', 1, 20, false],
+  ['combo_max_kg', 'กล่องรวมหนักรวมกันไม่เกิน (กก.)', 'money', 0.01, 9999.99, false],
+  ['combo_max_cm', 'ขนาดกล่องรวม กว้าง+ยาว+สูง (ซม.)', 'dec1', 0.1, 99999.9, false],
+  ['ins_free_upto', 'ไม่คิดค่าประกัน ถ้าของในกล่องมูลค่าไม่เกิน (บาท)', 'money', 0, 1e9, false],
+  ['ins_t1_upto', 'ช่วงแรก: ใช้กับมูลค่าไม่เกิน (บาท)', 'money', 0, 1e9, false],
+  ['ins_t1_per', 'ช่วงแรก: คิดทุกๆ มูลค่า (บาท)', 'money', 0.01, 1e9, false],
+  ['ins_t1_fee', 'ช่วงแรก: ค่าประกันต่อมูลค่าทุกๆ นั้น (บาท)', 'money', 0, 1e9, false],
+  ['ins_t2_upto', 'ช่วงสอง: วงเงินประกันสูงสุด (บาท)', 'money', 0, 1e9, false],
+  ['ins_t2_per', 'ช่วงสอง: คิดทุกๆ มูลค่า (บาท)', 'money', 0.01, 1e9, false],
+  ['ins_t2_fee', 'ช่วงสอง: ค่าประกันต่อมูลค่าทุกๆ นั้น (บาท)', 'money', 0, 1e9, false],
+];
+const shpNumField = (s, [k, label]) => '<label class="field">' + escapeHtml(label) + '<input class="input" id="shpS_' + k + '" inputmode="decimal" autocomplete="off" value="' + (s[k] === null || s[k] === undefined ? '' : escapeHtml(String(Number(s[k])))) + '"></label>';
+// อ่านช่องตัวเลขตามรายการ ใส่ลง patch เฉพาะค่าที่เปลี่ยน → ข้อความผิดพลาด หรือ ''
+function shpReadNums(list, s, patch) {
+  for (const [k, label, type, lo, hi, empty] of list) {
+    const raw = shpEl('shpS_' + k).value.trim();
+    let v = null;
+    if (raw === '') { if (!empty) return label + ': ห้ามว่าง'; }
+    else {
+      v = type === 'int' ? (/^\d{1,5}$/.test(raw) ? Number(raw) : null) : type === 'dec1' && /\.\d{2}/.test(raw) ? null : shpAmount(raw);
+      if (v === null || v < lo || v > hi) return label + ': ค่าไม่ถูกต้อง';
+    }
+    const old = s[k] === null || s[k] === undefined ? null : Number(s[k]);
+    if (v !== old) patch[k] = v;
+  }
+  return '';
+}
+async function shpLoadSettings() {
+  const tok = shpTok, uid = currentUserId, box = shpEl('shpSetBox');
+  if (!isManager()) return;
+  box.innerHTML = '<div class="empty">กำลังโหลด…</div>'; shp.set = null;
+  const { data, error } = await db.from('web_shop_settings').select('*').eq('id', true).maybeSingle();
+  if (shpStale(tok, uid)) return;
+  if (error || !data) { box.innerHTML = '<div class="alert ' + (shpMissing(error) ? 'alert-warn">ยังไม่ได้รัน migration 086' : 'alert-red wk-red">โหลดการตั้งค่าไม่สำเร็จ' + (error ? ': ' + escapeHtml(error.message) : '')) + '</div>'; return; }
+  shp.set = data;
+  shpRenderSettings();
+  if (data.qr_mode === 'image' && data.qr_image_path) {
+    const s = await db.storage.from(SHP_QR_BUCKET).createSignedUrl(data.qr_image_path, 120);
+    if (shpStale(tok, uid) || !shpEl('shpQrView')) return;
+    shpEl('shpQrView').innerHTML = s.error || !s.data ? '<span class="wk-red">เปิดรูป QR ที่เก็บไว้ไม่ได้</span>' : '<img class="shp-qr" alt="รูป QR ที่ใช้อยู่" src="' + escapeHtml(s.data.signedUrl) + '">';
+  }
+}
+const shpPayReady = s => !!((s.bank_name && s.bank_account_no && s.bank_account_name) || (s.qr_mode === 'promptpay' && s.promptpay_id) || (s.qr_mode === 'image' && s.qr_image_path));
+function shpRenderSettings() {
+  const s = shp.set, own = isOwner(), dis = own ? '' : ' disabled';
+  let h = '';
+  if (s.shop_open && !shpPayReady(s)) h += '<div class="alert alert-red wk-red">ร้านเปิดอยู่แต่ยังไม่มีช่องรับเงินครบ ลูกค้าสั่งแบบโอนไม่ได้</div>';
+  if (s.shop_open && !s.qr_on && !s.beam_on) h += '<div class="alert alert-red wk-red">ร้านเปิดอยู่แต่ปิดการรับเงินทุกช่อง ลูกค้าสั่งไม่ได้</div>';
+  // 086 create_order: เวลาชำระของช่องนั้นว่าง = not_configured สั่งไม่ได้
+  [['qr_on', 'qr_minutes', 'โอนเข้าบัญชีร้าน'], ['beam_on', 'beam_minutes', 'ผ่อน Beam']].forEach(([on, min, label]) => {
+    if (s[min] === null) h += '<div class="alert ' + (s[on] ? 'alert-red wk-red' : 'alert-warn') + '">ยังไม่ได้ตั้งเวลาชำระของ "' + label + '" — ลูกค้าสั่งช่องนี้ไม่ได้จนกว่าจะตั้ง</div>';
+  });
+  h += '<h3 class="wb-h">สวิตช์</h3>' + SHP_SWITCH.map(([k, label]) => '<label class="shp-check"><input type="checkbox" id="shpS_' + k + '"' + (s[k] ? ' checked' : '') + (!own && !s[k] ? ' disabled' : '') + '> ' + escapeHtml(label) + '</label>').join('') +
+    (own ? '' : '<div class="hint">ผู้ดูแลปิดสวิตช์ได้ แต่การเปิดเป็นสิทธิ์เจ้าของร้าน</div>');
+  h += '<h3 class="wb-h">โอนเข้าบัญชีร้าน' + (own ? '' : ' (แก้ได้เฉพาะเจ้าของร้าน)') + '</h3><div class="hint">แสดงให้ลูกค้าเห็นบนหน้าออเดอร์หลังสั่งซื้อ ตรวจทุกตัวอักษรก่อนบันทึก</div><div class="shp-grid">' +
+    SHP_BANK.map(([k, label, max]) => '<label class="field">' + escapeHtml(label) + '<input class="input" id="shpS_' + k + '" maxlength="' + max + '" autocomplete="off" value="' + escapeHtml(s[k] || '') + '"' + dis + '></label>').join('') + '</div>';
+  h += '<label class="shp-check"><input type="checkbox" id="shpS_qrimg"' + (s.qr_mode === 'image' ? ' checked' : '') + dis + '> แสดงรูป QR บนหน้าออเดอร์ด้วย (ไม่บังคับ)</label>' +
+    (own ? '<label class="field">เลือกรูป QR ใหม่ (JPG / PNG / WebP)<input class="input" type="file" id="shpS_qrfile" accept="image/jpeg,image/png,image/webp"></label>' : '') +
+    '<div id="shpQrView">' + (s.qr_mode === 'image' ? '<span class="hint">กำลังโหลดรูป…</span>' : '') + '</div>';
+  h += '<h3 class="wb-h">เวลาชำระ และลิมิต</h3><div class="hint">ค่าส่ง กล่องรวม และประกัน แก้ที่แท็บ "ค่าส่ง"</div><div class="shp-grid">' + SHP_NUMS.map(x => shpNumField(s, x)).join('') +
+    '<label class="field">จำนวนงวดที่ผ่อนได้ (คั่นด้วยจุลภาค)<input class="input" id="shpS_beam_terms" autocomplete="off" value="' + escapeHtml((s.beam_terms || []).join(', ')) + '"></label></div>';
+  h += '<div class="wk-red" id="shpSetErr" role="alert"></div><button type="button" class="btn btn-primary" id="shpSetSave">บันทึกการตั้งค่า</button>';
+  shpEl('shpSetBox').innerHTML = h;
+}
+// อ่านฟอร์ม → { patch } เฉพาะช่องที่เปลี่ยน หรือ { error }
+function shpSettingsPatch() {
+  const s = shp.set, own = isOwner(), patch = {};
+  for (const [k] of SHP_SWITCH) { const v = shpEl('shpS_' + k).checked; if (v !== s[k]) patch[k] = v; }
+  const bad = shpReadNums(SHP_NUMS, s, patch);
+  if (bad) return { error: bad };
+  const tt = shpEl('shpS_beam_terms').value.trim();
+  const terms = tt === '' ? [] : tt.split(',').map(x => x.trim());
+  if (terms.length > 12 || terms.some(x => !/^[1-9]\d{0,2}$/.test(x))) return { error: 'จำนวนงวด: ใส่ตัวเลขคั่นด้วยจุลภาค ไม่เกิน 12 ค่า' };
+  if (terms.map(Number).join() !== (s.beam_terms || []).join()) patch.beam_terms = terms.map(Number);
+  if (own) {
+    for (const [k, label] of SHP_BANK) {
+      const v = shpEl('shpS_' + k).value.trim() || null;
+      if (k === 'bank_account_no' && v !== null && !/^[0-9][0-9-]{8,18}[0-9]$/.test(v)) return { error: label + ': ใช้ได้เฉพาะตัวเลขและขีด ยาว 10–20 ตัว' };
+      if (v !== (s[k] || null)) patch[k] = v;
+    }
+  }
+  return { patch };
+}
+async function shpSaveSettings() {
+  if (!isManager() || !shp.set || shp.setBusy) return;
+  const err = shpEl('shpSetErr'); err.textContent = '';
+  const r = shpSettingsPatch();
+  if (r.error) { err.textContent = r.error; return; }
+  const patch = r.patch, s = shp.set;
+  let file = null, qrOff = false;
+  if (isOwner()) {
+    const want = shpEl('shpS_qrimg').checked;
+    file = shpEl('shpS_qrfile').files[0] || null;
+    if (file && !want) { err.textContent = 'เลือกรูป QR ไว้แต่ไม่ได้ติ๊ก "แสดงรูป QR" — ติ๊กก่อน หรือล้างช่องเลือกไฟล์'; return; }
+    if (want && s.qr_mode !== 'image' && !file) { err.textContent = 'ติ๊กแสดงรูป QR แล้ว ต้องเลือกไฟล์รูปด้วย'; return; }
+    qrOff = !want && s.qr_mode === 'image';
+    if (qrOff) { patch.qr_mode = 'none'; patch.qr_image_path = null; }
+  }
+  if (!Object.keys(patch).length && !file) { showToast('ไม่มีอะไรเปลี่ยน'); return; }
+  const turnOn = SHP_SWITCH.filter(([k]) => patch[k] === true).map(x => x[1]);
+  const bank = SHP_BANK.filter(([k]) => k in patch).map(([k, label]) => '<dt>' + escapeHtml(label) + '</dt><dd class="shp-wrap">' + escapeHtml(patch[k] === null ? '(ล้าง)' : patch[k]) + '</dd>').join('');
+  if (turnOn.length || bank || file) {
+    askConfirm('ยืนยันการตั้งค่า',
+      (turnOn.length ? '<div class="alert alert-red wk-red">กำลังจะเปิด: ' + turnOn.map(escapeHtml).join(' · ') + ' — ลูกค้าบนเว็บใช้ได้ทันที</div>' : '') +
+      (bank || file ? '<div class="alert alert-red wk-red">กำลังจะเปลี่ยนช่องรับเงินที่ลูกค้าเห็น ตรวจให้ตรงสมุดบัญชี</div><dl class="kv">' + bank + (file ? '<dt>รูป QR</dt><dd class="shp-wrap">' + escapeHtml(file.name) + '</dd>' : '') + '</dl>' : ''),
+      'บันทึก', async () => { await shpWriteSettings(patch, file, qrOff); closeConfirm(); });
+    return;
+  }
+  await shpWriteSettings(patch, file, qrOff);
+}
+async function shpWriteSettings(patch, file, qrOff) {
+  if (shp.setBusy) return;
+  const tok = shpTok, uid = currentUserId, old = shp.set.qr_image_path, btn = shpEl('shpSetSave');
+  shp.setBusy = true; btn.disabled = true;
+  let newPath = null;
+  try {
+    if (file) {
+      const blob = await shrinkPhoto(file, 1200, 0.92);
+      if (shpStale(tok, uid)) return;
+      newPath = 'qr-' + Date.now() + '.' + (blob.type === 'image/webp' ? 'webp' : 'jpg');
+      const up = await db.storage.from(SHP_QR_BUCKET).upload(newPath, blob, { contentType: blob.type, upsert: false });
+      if (up.error) { newPath = null; throw new Error('อัปโหลดรูป QR ไม่สำเร็จ: ' + up.error.message); }
+      if (shpStale(tok, uid)) return;
+      patch = Object.assign({}, patch, { qr_mode: 'image', qr_image_path: newPath });
+    }
+    const { data, error } = await db.rpc('web_shop_settings_set', { p: patch });
+    if (error || !data || !data.ok) throw new Error(error ? error.message : shpReasonText(data && data.reason) + (data && data.key ? ' (' + data.key + ')' : ''));
+    if ((newPath || qrOff) && old && old !== newPath) {
+      const rm = await db.storage.from(SHP_QR_BUCKET).remove([old]);
+      if (rm.error) console.error('[Shop qr remove]', 'error');
+    }
+    newPath = null;
+    if (shpStale(tok, uid)) return;
+    showToast('✅ บันทึกการตั้งค่าแล้ว');
+    shp.setBusy = false;
+    await shpLoadSettings();
+  } catch (e) {
+    if (newPath) { try { await db.storage.from(SHP_QR_BUCKET).remove([newPath]); } catch (x) { console.error('[Shop qr cleanup]', 'error'); } }
+    if (!shpStale(tok, uid)) {
+      const msg = 'บันทึกการตั้งค่าไม่สำเร็จ: ' + ((e && e.message) || 'เชื่อมต่อไม่ได้');
+      if (shpEl('shpSetErr')) shpEl('shpSetErr').textContent = msg;
+      showFatalError(msg);
+    }
+  } finally {
+    if (tok === shpTok) { shp.setBusy = false; if (shpEl('shpSetSave')) shpEl('shpSetSave').disabled = false; }
+  }
+}
+
+// ── ค่าส่ง (ตาราง KEX + กล่องรวม + ประกัน · migration 088) ──
+const shpRatesNum = rows => (rows || []).map(r => ({ max_kg: Number(r.max_kg), max_cm: Number(r.max_cm), bkk: Number(r.bkk), upc: Number(r.upc) })).sort((a, b) => a.max_kg - b.max_kg);
+const shpRatesDraft = rates => rates.map(r => ({ max_kg: String(r.max_kg), max_cm: String(r.max_cm), bkk: String(r.bkk), upc: String(r.upc) }));
+const SHP_RATE_HEAD = [['max_kg', 'น้ำหนักไม่เกิน (กก.)'], ['max_cm', 'ก+ย+ส ไม่เกิน (ซม.)'], ['bkk', 'กทม.+ปริมณฑล (บาท)'], ['upc', 'ต่างจังหวัด (บาท)']];
+async function shpLoadShip() {
+  const tok = shpTok, uid = currentUserId, box = shpEl('shpShipBox');
+  if (!isManager()) return;
+  box.innerHTML = '<div class="empty">กำลังโหลด…</div>'; shp.ship = null;
+  const [s, r] = await Promise.all([
+    db.from('web_shop_settings').select('*').eq('id', true).maybeSingle(),
+    db.from('web_ship_rates').select(SHP_RATE_COLS).order('max_kg'),
+  ]);
+  if (shpStale(tok, uid)) return;
+  const bad = s.error || r.error;
+  if (bad || !s.data) { box.innerHTML = '<div class="alert ' + (shpMissing(bad) ? 'alert-warn">ยังไม่ได้รัน migration 086 / 088' : 'alert-red wk-red">โหลดค่าส่งไม่สำเร็จ' + (bad ? ': ' + escapeHtml(bad.message) : '')) + '</div>'; return; }
+  const rates = shpRatesNum(r.data);
+  shp.ship = { s: s.data, rates, draft: shpRatesDraft(rates) };
+  box.innerHTML = '<h3 class="wb-h">ตารางค่าส่ง KEX</h3><div class="hint">กล่องแต่ละใบใช้แถวแรกที่รับได้ทั้งน้ำหนักและขนาด (คิดตามค่าที่สูงกว่า) · เกินแถวสุดท้าย = รับที่ร้านเท่านั้น · กรุงเทพฯ+ปริมณฑล = กรุงเทพมหานคร นนทบุรี ปทุมธานี สมุทรปราการ สมุทรสาคร นครปฐม · บันทึกแล้วแทนทั้งตาราง</div>' +
+    '<div id="shpRateBox"></div><div class="toolbar" style="margin-top:10px;"><button type="button" class="btn" id="shpRateAdd">+ เพิ่มแถว</button><button type="button" class="btn btn-primary" id="shpRateSave">บันทึกตารางค่าส่ง…</button></div><div class="wk-red" id="shpRateErr" role="alert"></div><div id="shpBoxRules"></div>';
+  shpRenderRates(); shpRenderBoxRules();
+}
+function shpRenderRates() {
+  const d = shp.ship.draft;
+  shpEl('shpRateBox').innerHTML = '<div class="tablewrap" tabindex="0" aria-label="ตารางค่าส่ง"><table class="data shp-rates"><thead><tr>' + SHP_RATE_HEAD.map(h => '<th>' + h[1] + '</th>').join('') + '<th></th></tr></thead><tbody>' +
+    (d.length ? d.map((r, i) => '<tr data-i="' + i + '">' + SHP_RATE_HEAD.map(([k, label]) => '<td><input class="input shp-num" data-rate="' + k + '" inputmode="decimal" autocomplete="off" aria-label="แถว ' + (i + 1) + ' ' + label + '" value="' + escapeHtml(r[k]) + '"></td>').join('') +
+      '<td><button type="button" class="btn btn-sm" data-rate-del="' + i + '" aria-label="ลบแถว ' + (i + 1) + '">ลบ</button></td></tr>').join('') : '<tr><td colspan="5"><div class="empty">ไม่มีแถว</div></td></tr>') + '</tbody></table></div>';
+}
+// แบบร่าง → { rates } เรียงน้ำหนักน้อยไปมาก | { error }
+function shpRatesRead(draft) {
+  if (draft.length < 1 || draft.length > 60) return { error: 'ตารางต้องมี 1–60 แถว' };
+  const rates = [];
+  for (let i = 0; i < draft.length; i++) {
+    const r = draft[i], v = { max_kg: shpSize(r.max_kg, 2), max_cm: shpSize(r.max_cm, 1), bkk: shpAmount(r.bkk), upc: shpAmount(r.upc) };
+    if (!(v.max_kg > 0 && v.max_cm > 0 && v.bkk > 0 && v.bkk <= 99999 && v.upc > 0 && v.upc <= 99999)) return { error: 'แถว ' + (i + 1) + ': กรอกตัวเลขมากกว่า 0 ให้ครบ 4 ช่อง (น้ำหนัก/ขนาดไม่เกิน 999 · ราคาไม่เกิน 99,999)' };
+    rates.push(v);
+  }
+  rates.sort((a, b) => a.max_kg - b.max_kg);
+  const k = rates.findIndex((r, i) => i > 0 && (r.max_kg === rates[i - 1].max_kg || r.max_cm <= rates[i - 1].max_cm));
+  if (k > 0) return { error: 'น้ำหนักและขนาดต้องเพิ่มขึ้นทุกแถว — ตรวจแถว "ไม่เกิน ' + rates[k].max_kg + ' กก. / ' + rates[k].max_cm + ' ซม."' };
+  return { rates };
+}
+// รายการที่เปลี่ยน (จับคู่ด้วยน้ำหนักของแถว) ไว้ให้ตรวจก่อนยืนยัน
+function shpRatesDiff(old, next) {
+  const was = new Map(old.map(r => [r.max_kg, r])), now = new Set(next.map(r => r.max_kg));
+  const lab = r => 'ไม่เกิน ' + r.max_kg + ' กก. / ' + r.max_cm + ' ซม.';
+  const price = r => 'กทม. ' + formatMoney(r.bkk) + ' · ตจว. ' + formatMoney(r.upc);
+  const out = [];
+  next.forEach(r => {
+    const p = was.get(r.max_kg);
+    if (!p) out.push('เพิ่ม ' + lab(r) + ': ' + price(r));
+    else if (p.max_cm !== r.max_cm || p.bkk !== r.bkk || p.upc !== r.upc) out.push('แก้ ' + lab(p) + ': ' + price(p) + ' → ' + (p.max_cm !== r.max_cm ? lab(r) + ' ' : '') + price(r));
+  });
+  old.forEach(r => { if (!now.has(r.max_kg)) out.push('ลบ ' + lab(r) + ': ' + price(r)); });
+  return out;
+}
+const SHP_FEE_WARN = '<div class="alert alert-red wk-red">ค่าส่งที่ลูกค้าจ่ายเปลี่ยนทันทีสำหรับออเดอร์ใหม่ (ออเดอร์เดิมไม่เปลี่ยน)</div>';
+function shpSaveRates() {
+  if (!isManager() || !shp.ship || shp.shipBusy) return;
+  const err = shpEl('shpRateErr'); err.textContent = '';
+  const r = shpRatesRead(shp.ship.draft);
+  if (r.error) { err.textContent = r.error; return; }
+  const diff = shpRatesDiff(shp.ship.rates, r.rates);
+  if (!diff.length) { showToast('ไม่มีอะไรเปลี่ยน'); return; }
+  askConfirm('บันทึกตารางค่าส่ง', SHP_FEE_WARN + '<ul class="shp-log">' + diff.map(x => '<li>' + escapeHtml(x) + '</li>').join('') + '</ul>', 'บันทึกตาราง',
+    () => shpShipWrite('shpRateErr', 'บันทึกตารางค่าส่งไม่สำเร็จ: ', async sh => {
+      // ฟังก์ชันฐานแทนทั้งตาราง → ถ้ามีคนแก้ระหว่างที่หน้านี้เปิดค้าง ห้ามเขียนทับ
+      const cur = await db.from('web_ship_rates').select(SHP_RATE_COLS).order('max_kg');
+      if (cur.error) return cur.error.message;
+      if (JSON.stringify(shpRatesNum(cur.data)) !== JSON.stringify(sh.rates)) return 'ตารางถูกแก้จากที่อื่นระหว่างนี้ — กด "↻ รีเฟรช" แล้วแก้ใหม่';
+      if (shp.ship !== sh) return 'หน้าถูกโหลดใหม่ระหว่างบันทึก ยังไม่ได้เขียน';      // รวมกรณีสลับบัญชี: ไม่เขียนในนามคนใหม่
+      const { data, error } = await db.rpc('web_ship_rates_set', { p_rates: r.rates });
+      if (error || !data || !data.ok) return error ? error.message : shpReasonText(data && data.reason);
+      sh.rates = r.rates; sh.draft = shpRatesDraft(r.rates);
+      if (shp.ship === sh) shpRenderRates();
+    }));
+}
+// เขียนจากแท็บค่าส่ง 1 ครั้ง: กันกดซ้ำ · job คืนข้อความผิดพลาด หรือ undefined เมื่อสำเร็จ
+async function shpShipWrite(errId, title, job) {
+  const sh = shp.ship, tok = shpTok, uid = currentUserId;
+  if (!sh || shp.shipBusy) return;
+  shp.shipBusy = true;
+  let msg;
+  try { msg = await job(sh); }
+  catch (e) { msg = (e && e.message) || 'เชื่อมต่อไม่ได้'; }
+  if (shpStale(tok, uid)) return;
+  shp.shipBusy = false; closeConfirm();
+  if (!msg) { showToast('✅ บันทึกแล้ว'); return; }
+  if (shpEl(errId)) shpEl(errId).textContent = title + msg;
+  showFatalError(title + msg);
+}
+function shpRenderBoxRules() {
+  const s = shp.ship.s, grid = prefix => '<div class="shp-grid">' + SHP_BOX_NUMS.filter(x => x[0].startsWith(prefix)).map(x => shpNumField(s, x)).join('') + '</div>';
+  shpEl('shpBoxRules').innerHTML = '<h3 class="wb-h">กล่องรวม (ของชิ้นเล็กใส่กล่องเดียวกัน)</h3><div class="hint">ใช้กับรุ่นที่ติ๊ก "ใส่รวมกล่องได้" · กล่องที่มีตั้งแต่ 2 ชิ้นคิดค่าส่งตามน้ำหนัก/ขนาดของกล่องรวมนี้ แม้ของจะเบากว่า · เหลือชิ้นเดียวคิดตามขนาดของชิ้นนั้น · ร้านออกค่ากล่องเอง</div>' + grid('combo_') +
+    '<h3 class="wb-h">ประกันพัสดุ</h3><div class="hint">บวกเข้าค่าส่งอัตโนมัติ และร้านต้องซื้อกับ KEX จริง · คิดแยกทีละกล่องจากมูลค่าสินค้าทั้งกล่อง เศษปัดขึ้น เช่น ทุกๆ 5,000 บาท คิด 10 บาท: ของ 5,480 บาท = 20 บาท · เกินช่วงแรกใช้อัตราช่วงสองจนถึงวงเงินสูงสุด · สินค้าราคาต่อชิ้นเกินวงเงินสูงสุด = รับที่ร้านเท่านั้น</div>' + grid('ins_') +
+    '<div class="wk-red" id="shpBoxErr" role="alert"></div><button type="button" class="btn btn-primary" id="shpBoxSave">บันทึกกล่องรวมและประกัน…</button>';
+}
+function shpSaveBoxRules() {
+  if (!isManager() || !shp.ship || shp.shipBusy) return;
+  const err = shpEl('shpBoxErr'); err.textContent = '';
+  const s = shp.ship.s, patch = {};
+  const bad = shpReadNums(SHP_BOX_NUMS, s, patch);
+  if (bad) { err.textContent = bad; return; }
+  const val = k => Number(k in patch ? patch[k] : s[k]);
+  if (!(val('ins_free_upto') < val('ins_t1_upto') && val('ins_t1_upto') < val('ins_t2_upto'))) { err.textContent = 'มูลค่าประกันต้องเรียงจากน้อยไปมาก: ไม่คิดเงิน < ช่วงแรก < วงเงินสูงสุด'; return; }
+  if (!Object.keys(patch).length) { showToast('ไม่มีอะไรเปลี่ยน'); return; }
+  askConfirm('บันทึกกล่องรวมและประกัน', SHP_FEE_WARN + '<ul class="shp-log">' + SHP_BOX_NUMS.filter(x => x[0] in patch).map(([k, label]) => '<li>' + escapeHtml(label) + ': ' + Number(s[k]) + ' → <strong>' + patch[k] + '</strong></li>').join('') + '</ul>', 'บันทึก',
+    () => shpShipWrite('shpBoxErr', 'บันทึกกล่องรวมและประกันไม่สำเร็จ: ', async sh => {
+      const { data, error } = await db.rpc('web_shop_settings_set', { p: patch });
+      if (error || !data || !data.ok) return error ? error.message : shpReasonText(data && data.reason);
+      Object.assign(sh.s, patch);
+      if (shp.ship === sh) shpRenderBoxRules();
+    }));
+}
+
+function shpTab(t) {
+  if (t !== 'orders' && !isManager()) return;
+  shp.tab = t; closeDetail(); shpRender();
+  if (t === 'items') shpLoadItems();
+  if (t === 'ship') shpLoadShip();
+  if (t === 'settings') shpLoadSettings();
+}
+function shpShow() { shpRender(); shpLoad(); if (shp.tab === 'items') shpLoadItems(); if (shp.tab === 'ship') shpLoadShip(); if (shp.tab === 'settings') shpLoadSettings(); }
+
+// ── ขายหน้าร้าน: เตือนเมื่อจะชนของที่ออเดอร์เว็บจองไว้ (เตือนอย่างเดียว ฐานไม่บล็อก — create_sale ไม่รู้จักออเดอร์เว็บ) ──
+let webResv = {};
+let webResvAck = '';                  // ตะกร้าที่ยืนยันแล้วว่าจะขายต่อ (เปลี่ยนตะกร้า = ถามใหม่)
+async function webResvLoad() {
+  const tok = shpTok, uid = currentUserId;
+  if (!uid) return false;
+  try {
+    const q = db.from('web_orders').select('status, expires_at, web_order_items(product_id, qty)').in('status', ['pending', 'paid', 'review']);
+    const r = await Promise.race([q, new Promise(res => setTimeout(() => res({ error: { code: 'timeout' } }), 4000))]);
+    if (shpStale(tok, uid)) return false;
+    if (r.error) return false;                       // ยังไม่รัน 086 / เน็ตล่ม — ไม่ขวางการขาย
+    webResv = shpReservedMap(r.data);
+    return true;
+  } catch (e) { return false; }
+}
+const webResvHit = item => { const held = webResv[item.product_id] || 0; return held > 0 && item.qty > qtyOf(item.product_id) - held ? { held, free: Math.max(0, qtyOf(item.product_id) - held) } : null; };
+// คืน true = ต้องหยุดรอคำตอบ (เปิดหน้าต่างถามแล้ว)
+function webResvAsk(sig) {
+  const hits = cart.map(i => ({ i, h: webResvHit(i) })).filter(x => x.h);
+  if (!hits.length || webResvAck === sig) return false;
+  askConfirm('ชนกับออเดอร์เว็บ',
+    '<div class="alert alert-red wk-red">สินค้าในตะกร้าถูกออเดอร์เว็บจองไว้ ขายต่ออาจไม่มีของส่งลูกค้าเว็บ</div><ul class="shp-log">' +
+    hits.map(x => '<li>' + escapeHtml(x.i.name) + ' — จะขาย ' + x.i.qty + ' · เว็บจอง ' + x.h.held + ' · ขายหน้าร้านได้ ' + x.h.free + '</li>').join('') + '</ul>',
+    'ยืนยันขายต่อ', () => { webResvAck = sig; closeConfirm(); return submitSale(); });
+  return true;
+}
+
+// ออกจากระบบ/สลับบัญชี: ชื่อ/เบอร์/ที่อยู่ผู้ซื้อและเลขบัญชีต้องไม่ค้างในหน้า
+function shpReset() {
+  shpTok++;
+  const hadDet = !!shpEl('shpDet'), hadConfirm = !!shp.det || !!shp.set || !!shp.ship;
+  shp = shpBlank(); webResv = {}; webResvAck = '';
+  ['shpAlert', 'shpFlags', 'shpRows', 'shpItemRows', 'shpShipBox', 'shpSetBox', 'shpFilter'].forEach(id => { shpEl(id).innerHTML = ''; });
+  shpEl('shpStamp').textContent = ''; shpEl('shpSearch').value = ''; shpEl('shpItemSearch').value = ''; shpEl('shpItemAll').checked = false;
+  shpEl('shpRefresh').disabled = false; shpEl('shpRefresh').textContent = '↻ รีเฟรช';
+  if (hadDet) { closeDetail(); document.getElementById('detailBody').innerHTML = ''; document.getElementById('detailTitle').textContent = ''; }
+  if (hadConfirm) { closeConfirm(); document.getElementById('confirmTitle').textContent = 'ยืนยัน'; document.getElementById('confirmBody').innerHTML = ''; }
+}
+(function shpInit() {
+  shpEl('shpRefresh').addEventListener('click', () => { shpShow(); if (shp.det && shpDetAlive(shp.det)) shpDetLoad(); });
+  shpEl('shpTabs').addEventListener('click', e => { const b = e.target.closest('button[data-tab]'); if (b) shpTab(b.dataset.tab); });
+  shpEl('shpFilter').addEventListener('click', e => { const b = e.target.closest('button[data-f]'); if (b) { shp.filter = b.dataset.f; shpRenderOrders(); } });
+  shpEl('shpSearch').addEventListener('input', e => { shp.q = e.target.value; shpRenderOrders(); });
+  shpEl('shpRows').addEventListener('click', e => { const tr = e.target.closest('tr[data-shp]'); if (tr) shpOpen(tr.dataset.shp); });
+  shpEl('shpItemSearch').addEventListener('input', e => { shp.iq = e.target.value; shpRenderItems(); });
+  shpEl('shpItemAll').addEventListener('change', e => { shp.iall = e.target.checked; shpRenderItems(); });
+  const edit = e => {
+    const el = e.target.closest('[data-k]'), tr = el && el.closest('tr[data-shp-item]');
+    if (!tr) return;
+    const pid = tr.dataset.shpItem;
+    (shp.edit[pid] || (shp.edit[pid] = {}))[el.dataset.k] = el.type === 'checkbox' ? el.checked : el.value;
+    tr.querySelector('.shp-nosize').hidden = shpHasSize(shpItemVal(pid));
+    tr.querySelector('button[data-shp-save]').disabled = false;       // ไม่วาดตารางใหม่ระหว่างพิมพ์
+  };
+  shpEl('shpItemRows').addEventListener('input', edit);
+  shpEl('shpItemRows').addEventListener('change', edit);
+  shpEl('shpItemRows').addEventListener('click', e => { const b = e.target.closest('button[data-shp-save]'); if (b && !b.disabled) shpSaveItem(b.dataset.shpSave, b); });
+  shpEl('shpSetBox').addEventListener('click', e => { if (e.target.closest('#shpSetSave')) shpSaveSettings(); });
+  shpEl('shpShipBox').addEventListener('click', e => {
+    const b = e.target.closest('button');
+    if (!b || !shp.ship) return;
+    if (b.id === 'shpRateSave') shpSaveRates();
+    else if (b.id === 'shpBoxSave') shpSaveBoxRules();
+    else if (b.id === 'shpRateAdd') { shp.ship.draft.push({ max_kg: '', max_cm: '', bkk: '', upc: '' }); shpRenderRates(); }
+    else if (b.dataset.rateDel !== undefined) { shp.ship.draft.splice(+b.dataset.rateDel, 1); shpRenderRates(); }
+  });
+  shpEl('shpShipBox').addEventListener('input', e => {
+    const k = e.target.dataset.rate, tr = k && e.target.closest('tr[data-i]');
+    if (tr && shp.ship) shp.ship.draft[+tr.dataset.i][k] = e.target.value;      // ไม่วาดตารางใหม่ระหว่างพิมพ์
+  });
+  const body = document.getElementById('detailBody');
+  body.addEventListener('click', e => {
+    if (!e.target.closest('#shpDet')) return;
+    const u = e.target.closest('button[data-shp-unit]');
+    if (u && shp.det) { Object.keys(shp.det.picked).forEach(k => { shp.det.picked[k] = shp.det.picked[k].filter(x => x.id !== u.dataset.shpUnit); }); shpDetRender(); return; }
+    const b = e.target.closest('button[data-shp-act]');
+    if (b) shpAct(b.dataset.shpAct);
+  });
+  body.addEventListener('input', e => { const k = e.target.dataset && e.target.dataset.shpIn; if (k && shp.det && e.target.closest('#shpDet')) shp.det[k] = e.target.value; });
+  body.addEventListener('keydown', e => { if (e.target.id === 'shpSerial' && e.key === 'Enter' && !e.isComposing) { e.preventDefault(); shpAct('serial-add'); } });
+  // 086 ไม่ได้เปิด Realtime ให้ตารางออเดอร์ — โหลดเองเป็นรอบเฉพาะตอนเปิดหมวดนี้อยู่
+  setInterval(() => { if (current === 'webshop' && shp.tab === 'orders' && currentUserId && document.visibilityState === 'visible') shpLoad(); }, SHP_POLL_MS);
+})();
+
 function opsReset() {            // ออกจากระบบ/สลับบัญชี — ข้อมูลภายในร้านต้องไม่ค้างในหน้า (DOM ก็ล้าง ไม่ใช่แค่ซ่อน)
   ops = { tasks: [], meta: null, orders: [], ordersOn: true, loaded: false, filter: 'open', area: 'all', q: '', editingId: null };
   document.getElementById('opsBoard').innerHTML = '<div class="empty">กำลังโหลดงาน…</div>';
@@ -9695,6 +10635,9 @@ async function loadDaily() {
   renderDaily();
 }
 
+// แถวรายรับค่าส่งที่ web_order_ship ลงให้ (income_entries) — แก้/ลบจากหน้านี้ไม่ได้ ไม่งั้นหลุดจากออเดอร์และบิล (ฐานยังไม่กัน)
+function isWebShipRow(r) { return r.kind === 'manual' && r.source === 'ค่าจัดส่ง' && String(r.detail || '').startsWith('ค่าจัดส่ง ออเดอร์เว็บ '); }
+
 function renderDaily() {
   totalIncome = incomeRows.reduce((s, r) => s + (parseFloat(r.amount) || 0), 0);
   totalExpense = expenseRows.reduce((s, e) => s + (parseFloat(e.amount) || 0), 0);
@@ -9702,16 +10645,16 @@ function renderDaily() {
   document.getElementById('expenseTotal').textContent = formatMoney(totalExpense);
   const KIND = { sale: 'ขาย', booking: 'ห้องซ้อม', manual: 'กรอกมือ' };
   document.getElementById('incomeTableBody').innerHTML = incomeRows.length
-    ? incomeRows.map(r => '<tr style="cursor:default;">' +
+    ? incomeRows.map(r => { const web = isWebShipRow(r); return '<tr style="cursor:default;">' +
         '<td class="nowrap">' + formatTimeThai(r.occurred_at) + '</td>' +
-        '<td class="col-ph">' + escapeHtml(r.source) + ' <span class="sub">(' + (KIND[r.kind] || r.kind) + ')</span></td>' +
+        '<td class="col-ph">' + escapeHtml(r.source) + ' <span class="sub">(' + (web ? 'ออเดอร์เว็บ' : KIND[r.kind] || r.kind) + ')</span></td>' +
         '<td>' + escapeHtml(r.detail) + '</td>' +
         '<td class="col-ph">' + escapeHtml(r.payment_method || '-') + '</td>' +
         '<td class="num">' + (Number(r.amount) < 0 ? '<span class="wk-red">' + formatMoney(r.amount) + '</span>' : formatMoney(r.amount)) + '</td>' +
-        '<td class="no-print nowrap">' + (r.kind === 'manual'
+        '<td class="no-print nowrap">' + (r.kind === 'manual' && !web
           ? '<button class="btn btn-sm" type="button" onclick="openIncomeModal(\'' + r.ref_id + '\')">แก้ไข</button> ' +
             '<button class="btn btn-sm btn-danger" type="button" onclick="dailyDelete(\'income\', \'' + r.ref_id + '\')">ลบ</button>'
-          : '') + '</td></tr>').join('')
+          : '') + '</td></tr>'; }).join('')
     : '<tr><td colspan="6"><div class="empty">ยังไม่มีรายรับในวันนี้</div></td></tr>';
   document.getElementById('expenseTableBody').innerHTML = expenseRows.length
     ? expenseRows.map(e => '<tr style="cursor:default;">' +
@@ -9732,8 +10675,8 @@ function renderDaily() {
   document.getElementById('sumNet').style.color = net < 0 ? 'var(--red)' : '';
   document.getElementById('sumNetLabel').textContent = net < 0 ? '▼ ขาดทุนสุทธิ (บาท)' : 'คงเหลือสุทธิ (บาท)';
 
-  const labels = ['เงินสด', 'โอน', 'บัตรเครดิต', 'อื่นๆ', 'ไม่ระบุ'];
-  const buckets = { 'เงินสด': 0, 'โอน': 0, 'บัตรเครดิต': 0, 'อื่นๆ': 0, 'ไม่ระบุ': 0 };
+  const labels = ['เงินสด', 'โอน', 'บัตรเครดิต', 'ผ่อน Beam', 'อื่นๆ', 'ไม่ระบุ'];
+  const buckets = { 'เงินสด': 0, 'โอน': 0, 'บัตรเครดิต': 0, 'ผ่อน Beam': 0, 'อื่นๆ': 0, 'ไม่ระบุ': 0 };
   incomeRows.forEach(r => {
     const pm = (r.payment_method || '').trim();
     const amt = parseFloat(r.amount) || 0;
@@ -9748,7 +10691,7 @@ function renderDaily() {
 function openIncomeModal(id) {
   editingIncomeId = id;
   if (id) {
-    const row = incomeRows.find(r => r.ref_id === id && r.kind === 'manual');
+    const row = incomeRows.find(r => r.ref_id === id && r.kind === 'manual' && !isWebShipRow(r));
     if (!row) { showToast('⚠️ ไม่พบรายการนี้'); return; }
     document.getElementById('incomeModalTitle').textContent = 'แก้ไขรายรับ';
     document.getElementById('ifSource').value = row.source || '';
@@ -11770,6 +12713,7 @@ function renderLoginAccounts() {
 // และล้างพนักงานขายร่วมที่เลือกไว้ (คนเดิมเลือกไว้ให้บิลของตัวเอง ไม่ใช่ของคนใหม่) — บอกให้รู้ทุกครั้ง
 function onAccountSwitched() {
   waReset();                     // บัญชีเว็บ: รายชื่อ/ผลตรวจของคนเดิมต้องไม่ค้างให้คนใหม่เห็น (สลับเป็นพนักงาน = ไม่มีสิทธิ์ดู)
+  shpReset();                    // ร้านออนไลน์: ข้อมูลผู้ซื้อ/ฟอร์มค้างของคนเดิมใช้สิทธิ์ของคนใหม่ไม่ได้
   opsReset();                   // Ops Board เป็นข้อมูลของเจ้าของ — สลับเป็นคนอื่นต้องไม่ค้างอยู่ในหน้า
   catReset();                    // หมวดราคา/โปรโมชัน: แถบย้อนกลับ/ฟอร์มค้างของคนเดิมใช้สิทธิ์ของคนใหม่ไม่ได้
   wbReset();                     // แผง "จองออนไลน์": ฟอร์มตั้งค่าของคนเดิม (เจ้าของ/ผู้ดูแล) ต้องไม่ค้างให้พนักงานเห็น
@@ -18692,6 +19636,7 @@ async function onScanned(code, viaGun) {
   if (!value) return;
 
   if (scanPurpose === 'field') { adBarcodeFill(value); return; }
+  if (scanPurpose === 'webship') { shpSerialAdd(value); return; }
   if (scanPurpose === 'serial') { await handleSerialScan(value); return; }
   if (scanPurpose === 'receive') { await receiveScan(value); return; }
   if (scanPurpose === 'count') { await countScan(value); return; }
@@ -18900,6 +19845,7 @@ function wedgeRoute() {
   // หน้าจัดการข้อมูล: ลงเฉพาะช่องบาร์โค้ดของฟอร์มสินค้า (โฟกัสอยู่ที่ช่อง หรือกล้องเปิดจากปุ่ม 📷) — ช่องอื่นยังเป็น wrongpage
   if (current === 'admin') return adBarcodeTarget() ? 'field' : 'wrongpage';
   if (current === 'pos') return 'cart';
+  if (current === 'webshop') return shpScanTarget() ? 'webship' : 'wrongpage';   // ยิงซีเรียลตอนออกบิลออเดอร์เว็บ
   if (current === 'movement') {
     // เลือกสินค้าแล้วและกำลังรับเข้า = กำลังยิงซีเรียลทีละเครื่อง
     if (document.getElementById('movType').value === 'in' &&
