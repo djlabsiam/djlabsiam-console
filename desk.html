@@ -8921,9 +8921,22 @@ const shpRefundLine = r => '<li>' + shpWhen(r.refunded_at) + ' · <strong>' + sh
   '<div class="sub shp-wrap">' + escapeHtml(r.note) + '</div></li>';
 // บันทึกคืนเงินได้เมื่อ: ฐานบอกว่าต้องคืน + เห็นรายการเงินเข้าและประวัติคืนครบ (ใช้เตือนก่อนโอน) + เจ้าของ/ผู้ดูแล
 const shpCanRefund = d => isManager() && !!d.due && !!d.payOk && !!d.refundsOk;
+// ใบยกเลิกที่เคยมีเงินเข้า บันทึกเงินก้อนใหม่ได้เมื่อก้อนก่อนบันทึกคืนแล้วเท่านั้น
+//   (ฐานเขียนทับ paid_amount — ถ้ายังค้างคืนอยู่จะใส่ยอดคืนก้อนแรกไม่ได้อีก)
+const shpPayAfterRefund = (o, d) => o.status === 'cancelled' && !!o.paid_at && !!d.dueOk && !d.due && !!d.refundsOk && d.refunds.length > 0;
+// อ่านสถานะล่าสุดอีกครั้งก่อนเขียนทับยอด (แผงอาจเปิดค้างไว้) → ข้อความที่ต้องหยุด หรือ ''
+async function shpAfterRefundCheck(id) {
+  const [o, due] = await Promise.all([
+    db.from('web_orders').select('status').eq('id', id).maybeSingle(),
+    db.from('web_order_refund_due').select(SHP_DUE_COLS).eq('order_id', id).maybeSingle(),
+  ]);
+  if (o.error || due.error) return 'ตรวจสถานะล่าสุดไม่ได้ ยังไม่ได้บันทึก';
+  return o.data && o.data.status === 'cancelled' && !due.data ? '' : 'สถานะออเดอร์เปลี่ยนไปแล้ว ยังไม่ได้บันทึก — ตรวจข้อมูลที่โหลดใหม่';
+}
 function shpRefundHtml(d, mgr) {
-  const h = '<h3 class="wb-h">คืนเงิน</h3>';
+  let h = '<h3 class="wb-h">คืนเงิน</h3>';
   if (!mgr) return h + '<div class="hint">บันทึกคืนเงินทำได้เฉพาะเจ้าของร้านหรือผู้ดูแล</div>';
+  h += '<div class="wk-red shp-extra-hint" style="margin-bottom:10px;">ถ้ามีเงินเข้าเพิ่ม ให้บันทึกคืนก้อนนี้ก่อน หรือเขียนยอดรวมจริงในหมายเหตุ</div>';
   if (!shpCanRefund(d)) return h + '<div class="alert alert-red wk-red">โหลดรายการเงินเข้า/ประวัติคืนเงินไม่ครบ ยังบันทึกคืนไม่ได้ — กด "↻ รีเฟรช"</div>';
   if (d.mode !== 'refund') return h + '<button type="button" class="btn btn-primary" data-shp-act="refund-open">บันทึกคืนเงิน…</button>';
   return h + '<div class="alert alert-red wk-red">โอนคืนลูกค้าเองในแอปธนาคาร / Beam แล้วบันทึกที่นี่ — ระบบไม่โอนเงินให้</div>' +
@@ -8935,10 +8948,12 @@ function shpRefundHtml(d, mgr) {
 
 function shpActionsHtml(o, d, mgr, eff) {
   let h = d.due ? shpRefundHtml(d, mgr) : '';
-  const canPay = (o.status === 'pending' || o.status === 'expired' || (o.status === 'review' && !o.void_sale_id) || (o.status === 'cancelled' && !o.paid_at));
+  const after = shpPayAfterRefund(o, d);
+  const canPay = (o.status === 'pending' || o.status === 'expired' || (o.status === 'review' && !o.void_sale_id) || (o.status === 'cancelled' && !o.paid_at) || after);
   const canCancel = ['pending', 'expired', 'review', 'paid'].includes(o.status);
   if (canPay && mgr) {
     h += '<h3 class="wb-h">' + (o.status === 'cancelled' ? 'บันทึกเงินที่เข้าหลังยกเลิก' : 'ยืนยันรับเงิน') + '</h3>' +
+      (after ? '<div class="alert alert-red wk-red shp-after-hint">ใช้เมื่อมีเงินก้อนใหม่เข้าหลังบันทึกคืนแล้วเท่านั้น — ห้ามพิมพ์ยอดก้อนที่คืนไปแล้ว</div>' : '') +
       '<div class="hint">เปิดแอปธนาคารแล้วพิมพ์ <strong>ยอดที่เข้าจริง</strong> (ลูกค้าโอนและพิมพ์ยอดเอง ต้องเทียบทุกครั้ง)' + (o.pay_method === 'beam' ? ' · ออเดอร์นี้เป็นผ่อน Beam ปกติ Beam แจ้งเอง กดเองเฉพาะเมื่อตรวจใน Beam แล้ว' : '') + '</div>' +
       '<label class="field">ยอดเงินเข้า (บาท)<input class="input" id="shpAmt" inputmode="decimal" autocomplete="off" data-shp-in="amount" value="' + escapeHtml(d.amount) + '"></label>' +
       '<label class="field">หมายเหตุ (ไม่บังคับ)<input class="input" id="shpNote" maxlength="200" autocomplete="off" data-shp-in="note" value="' + escapeHtml(d.note) + '"></label>' +
@@ -9010,18 +9025,23 @@ const shpLinesText = (o, d) => '<ul class="shp-log">' + (o.web_order_items || []
   ((d.picked[i.product_id] || []).length ? '<div class="sub shp-wrap">ซีเรียล ' + d.picked[i.product_id].map(u => escapeHtml(u.serial_no)).join(', ') + '</div>' : '') + '</li>').join('') + '</ul>';
 
 // เรียกฟังก์ชันฐาน 1 ครั้ง: กันกดซ้ำ · บอกผลตามจริง · โหลดใหม่ทุกกรณี (สถานะอาจเปลี่ยนจากคนอื่น)
-async function shpCall(fn, args, title, okText) {
+//   check (ไม่บังคับ) = ตรวจก่อนเขียน คืนข้อความ = ไม่เรียกฟังก์ชัน
+async function shpCall(fn, args, title, okText, check) {
   const d = shp.det, tok = shpTok, uid = currentUserId;
   if (!d || d.busy) return;
   d.busy = true;
   let res;
-  try { res = await db.rpc(fn, args); }
-  catch (e) { res = { error: { message: (e && e.message) || 'เชื่อมต่อไม่ได้' } }; }
+  try {
+    const stop = check ? await check() : '';
+    if (shpStale(tok, uid)) return;                       // สลับบัญชีระหว่างตรวจ: ไม่เขียนในนามคนใหม่
+    res = stop ? { stop } : await db.rpc(fn, args);
+  } catch (e) { res = { error: { message: (e && e.message) || 'เชื่อมต่อไม่ได้' } }; }
   d.busy = false;
   closeConfirm();
   if (shpStale(tok, uid)) return;
-  const { data, error } = res;
-  if (error) {
+  const { data, error, stop } = res;
+  if (stop) showFatalError(title + 'ไม่สำเร็จ: ' + stop);
+  else if (error) {
     console.error('[Shop ' + fn + ']', error.code || 'error');
     showFatalError(title + 'ไม่สำเร็จ: ' + error.message + '\nตรวจสถานะออเดอร์ที่โหลดใหม่ก่อนกดซ้ำ');
   } else if (data && data.ok === false) {
@@ -9046,19 +9066,22 @@ function shpAct(act) {
   if (act === 'form-close') { d.mode = null; d.picked = {}; shpDetRender(); return; }
   if (act === 'serial-add') { const el = shpEl('shpSerial'); const v = el ? el.value : ''; if (el) el.value = ''; shpSerialAdd(v); focusField(shpEl('shpSerial')); return; }
   if (act === 'pay') {
-    if (!isManager()) return;
+    const after = shpPayAfterRefund(o, d);
+    if (!isManager() || (o.status === 'cancelled' && o.paid_at && !after)) return;
     const amt = shpAmount(d.amount);
-    if (amt === null) { showToast('⚠️ ใส่ยอดเงินที่เข้าจริงเป็นตัวเลข (ทศนิยมไม่เกิน 2 ตำแหน่ง)'); focusField(shpEl('shpAmt')); return; }
+    if (amt === null || (after && amt <= 0)) { showToast('⚠️ ใส่ยอดเงินที่เข้าจริงเป็นตัวเลข' + (after ? 'มากกว่า 0' : '') + ' (ทศนิยมไม่เกิน 2 ตำแหน่ง)'); focusField(shpEl('shpAmt')); return; }
     const total = Number(o.total), diff = Math.round((amt - total) * 100) / 100, late = shpEff(o) === 'expired' || o.status === 'cancelled';
     let warn = '';
     if (diff !== 0) warn += '<div class="alert alert-red wk-red">ยอดไม่ตรง ' + (diff > 0 ? 'เกิน ' : 'ขาด ') + shpBaht(Math.abs(diff)) + ' — ' + (o.status === 'review' ? 'ฐานจะไม่รับ (ออเดอร์ต้องตรวจ ยอดต้องเท่ากัน)' : 'ออเดอร์จะเป็น "ต้องตรวจ" ไม่นับว่าจ่ายแล้ว') + '</div>';
-    if (late) warn += '<div class="alert alert-red wk-red">' + (o.status === 'cancelled' ? 'ออเดอร์ถูกยกเลิกแล้ว' : 'ออเดอร์หมดเวลาชำระแล้ว') + ' — บันทึกแล้วจะเป็น "ต้องตรวจ"</div>';
+    if (after) warn += '<div class="alert alert-red wk-red shp-after-warn">ออเดอร์ถูกยกเลิกแล้ว — บันทึกแล้วจะเป็น "ต้องตรวจ" ถ้าจะคืนเงินก้อนใหม่ ให้ยกเลิกออเดอร์อีกครั้ง แล้วบันทึกคืน</div>' +
+      '<div class="alert alert-red wk-red">ตรวจว่าเป็นเงินก้อนใหม่ ไม่ใช่ก้อนที่บันทึกคืนแล้ว</div><strong>บันทึกคืนไปแล้ว ' + d.refunds.length + ' รายการ</strong><ul class="shp-log">' + d.refunds.map(shpRefundLine).join('') + '</ul>';
+    else if (late) warn += '<div class="alert alert-red wk-red">' + (o.status === 'cancelled' ? 'ออเดอร์ถูกยกเลิกแล้ว' : 'ออเดอร์หมดเวลาชำระแล้ว') + ' — บันทึกแล้วจะเป็น "ต้องตรวจ"</div>';
     askConfirm('ยืนยันรับเงิน ' + o.order_no,
       '<table class="data shp-compare"><tbody><tr><th>ยอดออเดอร์</th><td class="num">' + shpBaht(total) + '</td></tr><tr><th>ยอดเงินเข้า (ที่พิมพ์)</th><td class="num' + (diff !== 0 ? ' wk-red' : '') + '">' + shpBaht(amt) + '</td></tr>' +
       '<tr><th>ผลต่าง</th><td class="num' + (diff !== 0 ? ' wk-red' : '') + '">' + (diff === 0 ? 'ตรงกัน' : (diff > 0 ? '+' : '−') + formatMoney(Math.abs(diff))) + '</td></tr></tbody></table>' + warn +
       '<div class="alert alert-red wk-red">ตรวจในแอปธนาคารแล้วว่าเงินเข้าจริง ย้อนกลับจากหน้านี้ไม่ได้</div>', 'ยืนยันรับเงิน',
       () => shpCall('web_order_confirm_payment', { p_order: o.id, p_amount: amt, p_note: d.note.trim() || null }, 'ยืนยันรับเงิน',
-        r => r && r.status === 'paid' ? 'บันทึกว่าจ่ายแล้ว' : 'บันทึกยอดแล้ว — ออเดอร์อยู่ในสถานะ "ต้องตรวจ"'));
+        r => r && r.status === 'paid' ? 'บันทึกว่าจ่ายแล้ว' : 'บันทึกยอดแล้ว — ออเดอร์อยู่ในสถานะ "ต้องตรวจ"', after ? () => shpAfterRefundCheck(o.id) : null));
     return;
   }
   if (act === 'refund-open') {

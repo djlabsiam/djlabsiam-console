@@ -504,6 +504,77 @@ const T_STAFF = page(`
   ok('บังคับผ่านโค้ดก็ไม่มีฟอร์ม/หน้าต่าง', !$('confirmDialog').open && !$('shpRefAmt') && rpcs('web_order_refund').length === 0);
   const rr = await db.rpc('web_order_refund', { p_order: 'o6', p_amount: 1, p_note: 'x' });
   ok('ฐานปฏิเสธพนักงานบันทึกคืนเงิน', rr.data.reason === 'forbidden');
+  ok('พนักงานไม่เห็นคำบอกเรื่องบันทึกคืนก้อนนี้ก่อน (ทำเองไม่ได้)', !$('shpDet').querySelector('.shp-extra-hint'));
+  dueOrder(30); addRefund(30, 3150, 'คืนแล้ว'); await reload(); await pick(30);
+  const n0 = rpcs('web_order_confirm_payment').length;
+  shp.det.amount = '100'; shpAct('pay'); await sleep(100);
+  ok('ใบคืนแล้ว: พนักงานไม่มีฟอร์มบันทึกเงินเข้า บังคับผ่านโค้ดก็ไม่ได้ · บอกว่าใครทำได้', /ประวัติคืนเงิน/.test(det()) && !$('shpAmt') && !act('pay') && !$('confirmDialog').open && rpcs('web_order_confirm_payment').length === n0 && /ทำได้เฉพาะเจ้าของร้านหรือผู้ดูแล/.test(det()), det());
+`);
+
+// ───────── หน้า 8: เงินเข้าหลังบันทึกคืนแล้ว ─────────
+const T_AFTER = page(`
+  L('=== ร้านออนไลน์: เงินเข้าหลังบันทึกคืน ===');
+  await login(); await openSec();
+  const nPay = () => rpcs('web_order_confirm_payment').length;
+  const form = () => !!$('shpAmt') && !!act('pay');
+  const flags = () => $('shpFlags').textContent;
+  const payAsk = async v => { type('shpAmt', v); $('toast').textContent = ''; act('pay').click(); await sleep(150); return $('confirmDialog').open; };
+
+  // ยังต้องคืน = ไม่มีฟอร์ม
+  await pick(6);
+  const hint = () => $('shpDet').querySelector('.shp-extra-hint');
+  ok('ใบยังต้องคืน: ไม่มีฟอร์มบันทึกเงินเข้า · มีคำบอกแดงตัวหนาให้บันทึกคืนก่อน', !form() && redBold(hint()) && /ถ้ามีเงินเข้าเพิ่ม ให้บันทึกคืนก้อนนี้ก่อน หรือเขียนยอดรวมจริงในหมายเหตุ/.test(hint().textContent), det());
+  shp.det.amount = '100'; shpAct('pay'); await sleep(100);
+  ok('บังคับผ่านโค้ดบนใบยังต้องคืน = ไม่เปิดหน้าต่าง', !$('confirmDialog').open && nPay() === 0);
+  act('refund-open').click(); await sleep(100); ok('คำบอกยังอยู่ตอนเปิดฟอร์มคืน', !!hint());
+  await pick(10);
+  ok('ยกเลิกที่ไม่เคยมีเงิน: ฟอร์มเดิม ไม่มีคำเตือนของเงินก้อนใหม่', form() && !$('shpDet').querySelector('.shp-after-hint'));
+  await payAsk('0'); ok('ฟอร์มเดิม: หน้ายืนยันไม่มีข้อความของกรณีคืนแล้ว', $('confirmDialog').open && !$('confirmBody').querySelector('.shp-after-warn') && /บันทึกแล้วจะเป็น "ต้องตรวจ"/.test(dlg()), dlg()); await cancelDlg();
+  FAKE.web_orders.push(order(31, 'cancelled', { cancelled_at: iso(-3), paid_at: iso(-4) })); await reload(); await pick(31);
+  ok('เคยมีเงิน ฐานไม่นับว่าต้องคืน แต่ไม่มีประวัติคืน = ไม่มีฟอร์ม', !form() && !/ต้องคืนเงินลูกค้า/.test(det()), det());
+
+  // บันทึกคืน → ฟอร์มโผล่
+  await pick(6); act('refund-open').click(); await sleep(100); await tryRefund('3150', 'คืนรอบแรก'); await clickOk();
+  const ah = () => $('shpDet').querySelector('.shp-after-hint');
+  ok('คืนแล้ว: มีฟอร์ม "บันทึกเงินที่เข้าหลังยกเลิก" + เตือนแดงว่าเฉพาะเงินก้อนใหม่', form() && $('shpAmt').value === '' && /บันทึกเงินที่เข้าหลังยกเลิก/.test(det()) && redBold(ah()) && /ห้ามพิมพ์ยอดก้อนที่คืนไปแล้ว/.test(ah().textContent), det());
+
+  // โหลดรายการต้องคืน / ประวัติไม่ได้ = ไม่มีฟอร์ม
+  MODE.fail.web_order_refund_due = 'x'; await reload(); await pick(6); ok('โหลดรายการต้องคืนไม่ได้ = ไม่มีฟอร์ม', !form());
+  delete MODE.fail.web_order_refund_due; MODE.fail.web_order_refunds = 'x'; await reload(); await pick(6); ok('โหลดประวัติคืนไม่ได้ = ไม่มีฟอร์ม', !form());
+  delete MODE.fail.web_order_refunds; noFatal(); await reload(); await pick(6); ok('โหลดได้อีกครั้ง = ฟอร์มกลับมา', form());
+
+  ok('ยอด 0 = ไม่เปิดหน้าต่าง', !(await payAsk('0')) && /มากกว่า 0/.test(toast()), toast());
+  await payAsk('500');
+  const aw = () => $('confirmBody').querySelector('.shp-after-warn');
+  ok('หน้ายืนยัน: จะเป็น "ต้องตรวจ" + จะคืนก้อนใหม่ให้ยกเลิกอีกครั้งแล้วบันทึกคืน (แดงตัวหนา)', redBold(aw()) && /จะเป็น "ต้องตรวจ"/.test(aw().textContent) && /ยกเลิกออเดอร์อีกครั้ง แล้วบันทึกคืน/.test(aw().textContent), dlg());
+  ok('หน้ายืนยัน: ให้เทียบกับรายการที่คืนแล้ว', /ตรวจว่าเป็นเงินก้อนใหม่/.test(dlg()) && /บันทึกคืนไปแล้ว 1 รายการ.*คืนรอบแรก/.test(dlg()), dlg());
+  await cancelDlg(); ok('ปิดหน้าต่าง = ไม่ยิง', nPay() === 0);
+  await payAsk('500'); $('confirmOkBtn').click(); $('confirmOkBtn').click(); runConfirm(); await sleep(700);
+  const c = rpcs('web_order_confirm_payment');
+  ok('กดซ้ำ = ยิงครั้งเดียว', c.length === 1 && c[0].args.p_order === 'o6' && c[0].args.p_amount === 500, JSON.stringify(c));
+  ok('ออเดอร์เป็น "ต้องตรวจ" · ประวัติคืนยังอยู่ · ไม่ติดป้ายคืนแล้ว · มีปุ่มยกเลิก', ord(6).status === 'review' && /ต้องตรวจ/.test(toast()) && /ประวัติคืนเงิน.*คืนรอบแรก/.test(det()) && !$('shpDet').firstElementChild.textContent.includes('คืนเงินแล้ว') && !!act('cancel') && !/ต้องคืนเงิน \\d+ ออเดอร์/.test(flags()), toast() + ' ' + det());
+  act('cancel').click(); await sleep(150); $('shpCancelWhy').value = 'จะคืนเงินก้อนใหม่'; await clickOk();
+  ok('ยกเลิกอีกครั้ง → กลับมาต้องคืน ด้วยยอดก้อนใหม่', ord(6).status === 'cancelled' && /ต้องคืนเงิน 1 ออเดอร์/.test(flags()) && /ต้องคืนเงินลูกค้า 500\\.00/.test(det()) && !!act('refund-open'), flags() + ' ' + det());
+  ok('ยังต้องคืนและเคยคืนมาแล้ว: ไม่มีฟอร์มบันทึกเงินเข้า', !form() && !!hint() && /ประวัติคืนเงิน/.test(det()));
+  act('refund-open').click(); await sleep(100); await tryRefund('500', 'คืนรอบสอง'); await clickOk();
+  ok('บันทึกคืนรอบสองได้ ประวัติสองรายการ ฟอร์มกลับมา', FAKE.web_order_refunds.filter(r => r.order_id === 'o6').length === 2 && /คืนรอบสอง/.test(det()) && form() && !/ต้องคืนเงิน \\d+ ออเดอร์/.test(flags()), det());
+
+  // แผงเปิดค้างแล้วสถานะเปลี่ยน: ตรวจอีกครั้งก่อนเขียน
+  dueOrder(32); addRefund(32, 3150, 'r32'); await reload(); await pick(32); await payAsk('700');
+  addPay(32, 900); ord(32).paid_amount = 900; noFatal(); let n = nPay(); await clickOk();
+  ok('ระหว่างนั้นกลับมาค้างคืน = ไม่เขียนทับยอด', nPay() === n && ord(32).paid_amount === 900 && /สถานะออเดอร์เปลี่ยนไปแล้ว ยังไม่ได้บันทึก/.test(fatal()) && !form() && /ต้องคืนเงินลูกค้า 900\\.00/.test(det()), fatal() + ' ' + det()); noFatal();
+  dueOrder(33); addRefund(33, 3150, 'r33'); await reload(); await pick(33); await payAsk('3150');
+  ord(33).status = 'review'; n = nPay(); await clickOk();
+  ok('ระหว่างนั้นสถานะเป็นอย่างอื่น = ไม่ยิง (กันกลายเป็น "จ่ายแล้ว")', nPay() === n && ord(33).status === 'review' && /สถานะออเดอร์เปลี่ยนไปแล้ว/.test(fatal()), fatal()); noFatal();
+  dueOrder(34); addRefund(34, 3150, 'r34'); await reload(); await pick(34); await payAsk('700');
+  MODE.fail.web_order_refund_due = 'x'; n = nPay(); await clickOk();
+  ok('ตรวจรายการต้องคืนไม่ได้ = ไม่ยิง บอกตามจริง', nPay() === n && /ตรวจสถานะล่าสุดไม่ได้ ยังไม่ได้บันทึก/.test(fatal()) && !/บันทึกยอดแล้ว/.test(toast()), fatal()); delete MODE.fail.web_order_refund_due; noFatal();
+  await reload(); await pick(34); await payAsk('700'); MODE.fail.web_orders = 'x'; await clickOk();
+  ok('อ่านสถานะออเดอร์ไม่ได้ = ไม่ยิง ขึ้นแถบแดง ไม่บอกว่าสำเร็จ', nPay() === n && /ไม่สำเร็จ/.test(fatal()) && !/บันทึกยอดแล้ว/.test(toast()), fatal()); delete MODE.fail.web_orders; noFatal();   // แถบแดงล่าสุดคือผลโหลดรายการใหม่
+  await reload(); await pick(34); await payAsk('700');
+  MODE.holdTable = 'web_order_refund_due'; let rel; MODE.hold = new Promise(r => rel = r); $('confirmOkBtn').click(); await sleep(100);
+  await db.auth.signOut(); await sleep(300); rel(); MODE.hold = null; await sleep(500);
+  ok('ออกจากระบบระหว่างตรวจ = ไม่เขียน', nPay() === n, nPay() - n);
 `);
 
 // ───────── หน้า 7: เจ้าของ — บันทึกคืนเงิน (089) ─────────
@@ -656,7 +727,7 @@ const R_PHONE = `
 
 let allOk = true;
 const only = process.env.WS_ONLY ? new RegExp(process.env.WS_ONLY) : null;
-for (const [name, cfg, tests] of [['1 เจ้าของ รายการ/เงิน', { role: 'owner', xss: true }, T_LIST], ['2 เจ้าของ ออกบิล/ตั้งค่า', { role: 'owner' }, T_OPS], ['3 ผู้ดูแล', { role: 'admin' }, T_ADMIN], ['4 พนักงาน', { role: 'staff' }, T_STAFF], ['5 ยังไม่รัน 086', { role: 'owner', no086: true }, T_NO086], ['7 คืนเงิน', { role: 'owner' }, T_REFUND]]) {
+for (const [name, cfg, tests] of [['1 เจ้าของ รายการ/เงิน', { role: 'owner', xss: true }, T_LIST], ['2 เจ้าของ ออกบิล/ตั้งค่า', { role: 'owner' }, T_OPS], ['3 ผู้ดูแล', { role: 'admin' }, T_ADMIN], ['4 พนักงาน', { role: 'staff' }, T_STAFF], ['5 ยังไม่รัน 086', { role: 'owner', no086: true }, T_NO086], ['7 คืนเงิน', { role: 'owner' }, T_REFUND], ['8 เงินเข้าหลังคืน', { role: 'owner' }, T_AFTER]]) {
   if (only && !only.test(name)) continue;
   console.log('\n── ' + name + ' ──');
   const r = runPage({ root, file: 'desk.html', mock: mockFor(cfg), tests, flags: ['--virtual-time-budget=240000', '--window-size=1440,900'] });
@@ -694,6 +765,8 @@ if (process.env.WS_SHOTS) {
   await pick(6); filt('refund').click(); act('refund-open').click(); type('shpRefNote', 'อ้างอิง TEST-REF-002'); await wait(); await shot('webshop-14-refund-form.png');
   act('refund').click(); await wait(); await shot('webshop-15-refund-confirm.png');
   await clickOk(); await wait(); filt('all').click(); await wait(); await shot('webshop-16-refund-history.png');
+  type('shpAmt', '500'); $('shpActs').scrollIntoView(); await wait(); await shot('webshop-17-pay-after-refund.png');
+  act('pay').click(); await wait(); await shot('webshop-18-pay-after-refund-confirm.png'); await cancelDlg();
   ok('ถ่ายภาพครบ', true);
 `);
   const r = await runCdpPage({ root, file: 'desk.html', mock: mockFor({ role: 'owner' }), tests: SHOTS, width: 1440, height: 900, coarse: false, shotDir: process.env.WS_SHOTS });
