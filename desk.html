@@ -250,6 +250,15 @@
      — ที่ 1280 ชื่อรุ่นเคยถูกบีบจน DDJ-FLX4 แตกเป็น 3–4 บรรทัด · ชื่อตัดได้เฉพาะระหว่างคำ (nwWords) */
   table.cart-tbl td:not(:first-child) { width: 1%; white-space: nowrap; padding-left: 8px; padding-right: 8px; }
   table.cart-tbl .nw { white-space: nowrap; }
+  /* ราคาโปรในหน้าขาย */
+  .pos-line { margin-top: 4px; }
+  .pos-line .btn { margin-top: 4px; }
+  .pos-note { margin: 12px 20px 0; }
+  .pos-note ul { margin: 6px 0 8px 20px; }
+  .pos-promo summary { cursor: pointer; padding: 12px 0; line-height: 20px; }
+  .pos-promo ul { margin: 0 0 8px 20px; }
+  .pos-promo li { margin-bottom: 4px; }
+  .pos-src div { white-space: pre-line; overflow-wrap: anywhere; }
   .serials { margin-top: 4px; }
   .serial { display: inline-flex; align-items: center; gap: 4px; font-size: 14px; border: 1px solid var(--line-strong); padding: 0 0 0 8px; margin: 4px 6px 0 0; background: var(--surface2); }
   .serial button { border: 0; background: none; cursor: pointer; padding: 2px 8px; font-size: 14px; }
@@ -2112,6 +2121,7 @@
 
         <!-- ============ ขายหน้าร้าน ============ -->
         <section class="section" id="sec-pos" hidden>
+          <div class="alert alert-red wk-red" id="posPromoWarn" role="alert" hidden></div>
           <div class="pos">
             <div>
               <div class="card">
@@ -2129,8 +2139,10 @@
                   <h3 style="margin:0;">ตะกร้าสินค้า</h3>
                   <span class="hint kbd-hint" style="margin:0;">เลือกบรรทัดแล้ว <kbd>+</kbd> <kbd>−</kbd> ปรับจำนวน · <kbd>Delete</kbd> ลบ</span>
                 </div>
+                <div class="alert alert-red wk-red pos-note" id="posPriceNote" role="alert" hidden></div>
                 <div id="cartList" style="margin-top:12px;"></div>
               </div>
+              <div class="card pos-promo" id="posPromoBox" hidden></div>
             </div>
             <div class="card">
               <h3>ชำระเงิน</h3>
@@ -3807,6 +3819,7 @@ async function handleAuthState(session) {
     waReset();                      // และล้างหมวดบัญชีเว็บ (รายชื่อผู้รับข่าวสาร/ชื่อเล่นของผู้ใช้ไม่ค้างหน้าจอ)
     shpReset();                     // และล้างร้านออนไลน์ (ชื่อ/เบอร์/ที่อยู่ผู้ซื้อ เลขบัญชี)
     catReset();                     // และล้างหมวดราคา/โปรโมชัน (แถบย้อนกลับ ฟอร์มที่พิมพ์ค้าง)
+    posPromoReset();                // และล้างกล่องโปรในหน้าขาย (เงื่อนไข/ที่มาภายใน)
     wbReset();                      // และล้างแผง "จองออนไลน์" (ค่าตั้งการจองเว็บ/สถานะซิงก์ที่โหลดไว้)
     workReset();                    // และล้างงานของฉัน/คำขอ (ใบงาน ประวัติ รูปหลักฐาน ฟอร์มที่พิมพ์ค้าง)
     trReset();                      // และล้างโอนไฟล์ (รายการไฟล์ ประวัติ คิวอัปโหลดที่ค้าง)
@@ -4018,6 +4031,7 @@ async function loadAll() {
   await Promise.all([loadProducts(), loadBrands(), loadStockLevels(), loadMovements(), loadDemoUnits(), loadCustomers(), loadSalesHistory(), loadCourseSales(), loadStats(),
                      loadBookings(), loadBookingSettings()]);
   renderAll();
+  posPromoLoad();                 // ไม่รอ: โปรโหลดช้า/ไม่ได้ ต้องไม่ขวางหน้าอื่น
   bkOpenDeepLink();               // ลิงก์ #booking:<id> (เช่น จากแจ้งเตือนการจอง) เปิดใบนั้นเมื่อข้อมูลพร้อม
   loadMySales();                  // ขายแล้ว (เครื่องนี้หรือเครื่องอื่น) ยอดของฉันบนหน้าแรกขยับตาม
 }
@@ -4116,7 +4130,7 @@ function renderAll() {
   renderBills();
   renderStats();
   renderCustomerOptions();
-  renderCart();
+  renderCart('data');
   renderBookings();
   renderCustomers();
   renderHome();          // ไทล์ปฏิทินนับการจองห้องของวันนี้
@@ -5777,6 +5791,210 @@ document.getElementById('posSearch').addEventListener('keydown', e => {
 const CART_BUSY = 'กำลังบันทึกการขาย — รอให้เสร็จก่อนแล้วค่อยแก้ตะกร้า';
 function cartBusy() { if (submittingSale) showToast('⚠️ ' + CART_BUSY); return submittingSale; }
 
+// ── ราคาโปรในหน้าขาย ──
+// จับดีลจาก product_ids (model_code เป็นเงื่อนไขของบอทเท่านั้น) · โปรที่เปิดอยู่และวันนี้ (เวลาไทย) อยู่ในช่วง · สูตรราคาคือ dealCalc ตัวเดียวกับหมวดราคา/โปรโมชัน
+// บรรทัดตะกร้า: priceHeld = พนักงานกำหนดราคาเอง (พิมพ์ หรือกด "ใช้ราคาปกติ") ระบบห้ามแตะ · promo = ราคาที่ระบบใส่ให้อยู่ตอนนี้ · shown = เคยวาดให้เห็นแล้ว (ราคาเปลี่ยนต้องแจ้ง)
+const posPromoBlank = () => ({ promos: [], deals: [], loaded: false, err: false, at: '' });
+let posPromo = posPromoBlank();
+let posPromoTok = 0, posPromoPending = null;
+let posPriceNotes = {};                // product_id → { name, from, to, why } ราคาในตะกร้าที่เปลี่ยนและยังไม่กดรับทราบ
+let posPriceHold = false;              // ราคาเปลี่ยนเพราะข้อมูล (ไม่ใช่เพราะพนักงานแก้ตะกร้า) → กดบันทึกครั้งถัดไปหยุดให้ตรวจก่อน
+let posPromoShut = {};                 // ส่วนของกล่องโปรที่พนักงานย่อไว้
+const satang = n => Math.round(Number(n) * 100);
+
+async function posPromoFetch() {
+  const pr = await db.from('promotions').select('id, name, starts_on, ends_on, conditions, source_note, is_enabled')
+    .eq('is_enabled', true).gte('ends_on', catToday()).order('starts_on').order('name');
+  if (pr.error) return { error: pr.error };
+  const ids = (pr.data || []).map(p => p.id);
+  if (!ids.length) return { promos: [], deals: [] };
+  const dl = await db.from('promotion_deals').select('id, promotion_id, kind, product_ids, percent, set_price, gift_item, gift_value')
+    .in('promotion_id', ids).order('sort_order').order('created_at');
+  return dl.error ? { error: dl.error } : { promos: pr.data, deals: dl.data || [] };
+}
+// โหลดไม่ได้ = ขายต่อได้ตามปกติ (ใช้ข้อมูลที่โหลดไว้ล่าสุดถ้ามี) พร้อมแถบเตือน · เรียกซ้อนกันใช้คำขอเดียว
+function posPromoLoad() {
+  if (!currentUserId) return Promise.resolve();
+  if (posPromoPending) return posPromoPending;
+  const uid = currentUserId, tok = posPromoTok;
+  const run = (async () => {
+    let r;
+    try {
+      r = await Promise.race([posPromoFetch(), new Promise(res => setTimeout(() => res({ error: { message: 'timeout' } }), 4000))]);
+    } catch (e) { r = { error: e }; }
+    if (tok !== posPromoTok) return;
+    posPromoPending = null;
+    if (uid !== currentUserId) return;
+    if (r.error) { console.error('[POS promos]', r.error); posPromo.err = true; }
+    else posPromo = { promos: r.promos, deals: r.deals, loaded: true, err: false, at: bkHm(new Date().toISOString()) };
+    const a = document.activeElement;
+    if (a && a.tagName === 'INPUT' && a.closest('#cartList')) posPromoRender();          // กำลังพิมพ์ในตะกร้า — ไม่วาดทับ
+    else renderCart('data');
+  })();
+  return (posPromoPending = run);
+}
+function posPromoReset() {              // ออกจากระบบ: เงื่อนไข/ที่มาภายในของโปรต้องไม่ค้างในหน้า (ราคาในตะกร้าคงเดิมจนกว่าจะโหลดใหม่)
+  posPromoTok++; posPromoPending = null;
+  posPromo = posPromoBlank(); posPriceNotes = {}; posPriceHold = false; posPromoShut = {}; posSyncedSig = '';
+  ['posPromoWarn', 'posPriceNote', 'posPromoBox'].forEach(id => { const el = document.getElementById(id); el.innerHTML = ''; el.hidden = true; });
+}
+// หน้าเปิดค้าง: โปรที่เพิ่งเพิ่ม/ปิด และการข้ามวัน ต้องมีผลเอง
+function posPromoTick() { if (currentUserId && !document.hidden && (current === 'pos' || cart.length)) posPromoLoad(); }
+setInterval(posPromoTick, 60000);
+
+// แบ่งราคาเซ็ตต่อชิ้นตามสัดส่วนราคาปกติ หน่วยสตางค์ — เศษแจกทีละ 1 สตางค์ให้รุ่นที่เศษมากสุด ผลรวมจึงเท่าราคาเซ็ตพอดี
+function posSetSplit(setC, regs) {
+  const sum = BigInt(regs.reduce((a, b) => a + b, 0));
+  const q = regs.map((r, i) => { const n = BigInt(setC) * BigInt(r); return { i, c: Number(n / sum), rem: n % sum }; });
+  let left = setC - q.reduce((a, x) => a + x.c, 0);
+  [...q].sort((a, b) => (a.rem < b.rem ? 1 : a.rem > b.rem ? -1 : a.i - b.i)).forEach(x => { if (left > 0) { x.c++; left--; } });
+  return q.map(x => x.c);
+}
+// ตะกร้าตอนนี้ + โปรที่ใช้ได้วันนี้ → best: ราคาที่ระบบควรใส่ (สตางค์ต่อชิ้น) · offer: โปรที่กดใช้ได้ · gifts · sets: สถานะเซ็ต · touch: ดีลที่แตะตะกร้า
+function posPlan() {
+  const plan = { best: new Map(), offer: new Map(), gifts: new Map(), sets: [], touch: [] };
+  const today = catToday();
+  const live = new Map(posPromo.promos.filter(p => promoStateOf(p, today) === 'live').map(p => [p.id, p]));
+  const byId = new Map(products.map(p => [p.id, Object.assign({}, p, { model_code: p.model_code || '-' })]));
+  const line = new Map(cart.map(c => [c.product_id, c]));
+  for (const d of posPromo.deals) {
+    const pr = live.get(d.promotion_id);
+    if (!pr || !d.product_ids.some(id => line.has(id))) continue;
+    const c = dealCalc(d, byId);
+    if (c.ok) plan.touch.push({ d, pr, c });
+  }
+  for (const x of plan.touch) {
+    const id = x.d.product_ids[0];
+    if (x.d.kind === 'gift') plan.gifts.set(id, (plan.gifts.get(id) || []).concat(x));
+    if (x.d.kind !== 'percent') continue;
+    const c = x.c.promo * 100;                     // ดีลลด % หลายอันของรุ่นเดียว = เอาราคาต่ำสุด ไม่ซ้อนกัน
+    if (c < satang(x.c.reg) && (!plan.best.has(id) || c < plan.best.get(id).c)) {
+      plan.best.set(id, { c, pr: x.pr });
+      plan.offer.set(id, { pr: x.pr, text: catMoney(c / 100) });
+    }
+  }
+  plan.sets = plan.touch.filter(x => x.d.kind === 'set_price').map(x => {
+    const ids = x.d.product_ids, regs = x.c.ps.map(p => satang(p.sell_price)), setC = satang(x.d.set_price);
+    const save = ids.reduce((s, id, i) => s + (plan.best.has(id) ? plan.best.get(id).c : regs[i]), 0) - setC;
+    return { x, ids, regs, setC, save, items: ids.map(id => line.get(id)), why: '' };
+  }).sort((a, b) => b.save - a.save);
+  const used = new Set();
+  for (const s of plan.sets) {
+    if (!s.items.every(Boolean)) s.why = 'missing';
+    else if (s.items.some(i => i.qty !== s.items[0].qty)) s.why = 'qty';
+    else if (s.save <= 0) s.why = 'cheaper';
+    else {
+      s.ids.forEach(id => plan.offer.set(id, { pr: s.x.pr, text: 'ราคาเซ็ต ' + catMoney(s.setC / 100) }));
+      if (s.items.some(i => i.priceHeld)) s.why = 'held';
+      else if (s.ids.some(id => used.has(id))) s.why = 'taken';
+      else posSetSplit(s.setC, s.regs).forEach((c, i) => { plan.best.set(s.ids[i], { c, pr: s.x.pr, set: true }); used.add(s.ids[i]); });
+    }
+  }
+  return plan;
+}
+// ใส่/ถอนราคาโปรของบรรทัดที่ระบบดูแล · คืน true เมื่อราคาของรายการที่เคยเห็นแล้วเปลี่ยน "เพราะข้อมูลเปลี่ยน" (วันที่ · โปร · ราคา/สถานะสินค้า)
+// ดูว่าข้อมูลต่างจากรอบที่ใช้ล่าสุดไหม ไม่ดูว่าใครเรียก — ข้อมูลอาจมาตอนกำลังพิมพ์ แล้วถูกใช้ตอนพนักงานแก้ตะกร้า/กดบันทึก
+let posSyncedSig = '';
+function posPromoSync(source) {
+  if (submittingSale || !posPromo.loaded) return false;                // ตะกร้าล็อกระหว่างบันทึกการขาย
+  const a = document.activeElement;
+  if (source === 'data' && a && a.matches('#cartList .price-in')) return false;     // พนักงานกำลังพิมพ์ราคา
+  const sig = JSON.stringify([catToday(), posPromo.promos, posPromo.deals, products.map(p => [p.id, p.sell_price, p.is_active])]);
+  const fromData = sig !== posSyncedSig;
+  posSyncedSig = sig;
+  const plan = posPlan();
+  let changed = false;
+  for (const item of cart) {
+    const p = products.find(x => x.id === item.product_id);
+    if (item.priceHeld || !p) continue;
+    const hit = plan.best.get(item.product_id);
+    // ไม่เคยมีราคาโปร = คงราคาเดิมตามพฤติกรรมเดิม · เคยมีแล้วหลุดเงื่อนไข = กลับเป็นราคาปกติปัจจุบัน
+    const to = hit ? hit.c / 100 : item.promo ? Number(p.sell_price) || 0 : item.unit_price;
+    if (item.shown && to !== item.unit_price) {
+      // "จาก" = ราคาก่อนรับทราบ · ถ้าเปลี่ยนแล้ววนกลับมาเท่าเดิมพอดี ใช้ราคาที่เห็นอยู่ล่าสุดแทน (ยังต้องบอก ห้ามเงียบ)
+      const was = posPriceNotes[item.product_id];
+      posPriceNotes[item.product_id] = { name: item.name, from: was && was.from !== to ? was.from : item.unit_price, to,
+        why: hit ? (hit.set ? 'ราคาเซ็ต ' : 'ราคาโปร ') + hit.pr.name : 'ไม่เข้าเงื่อนไขโปรแล้ว (หมดเวลา ปิดโปร หรือเซ็ตไม่ครบ/จำนวนไม่เท่า) — กลับเป็นราคาปกติ' };
+      changed = true;
+    }
+    item.unit_price = to;
+    item.promo = hit ? { name: hit.pr.name, set: !!hit.set } : null;
+  }
+  if (!changed || !fromData) return false;
+  posPriceHold = true;
+  return true;
+}
+function posPriceUse(idx, usePromo) {
+  if (cartBusy()) return;
+  const item = cart[idx], p = item && products.find(x => x.id === item.product_id);
+  if (!p) return;
+  item.priceHeld = !usePromo;
+  item.unit_price = Number(p.sell_price) || 0;
+  item.promo = null;
+  item.shown = false;                    // พนักงานกดเองกับบรรทัดนี้ — ไม่ต้องแจ้งซ้ำ (บรรทัดอื่นในเซ็ตที่ขยับตามยังแจ้ง)
+  delete posPriceNotes[item.product_id];
+  renderCart();
+}
+function posPriceAck() { posPriceNotes = {}; posPriceHold = false; posPromoRender(); }
+function posLineHtml(item, idx, plan) {
+  const id = item.product_id, p = products.find(x => x.id === id), out = [];
+  const btn = (use, label) => '<button type="button" class="btn btn-sm" onclick="event.stopPropagation(); posPriceUse(' + idx + ', ' + use + ')">' + label + '</button>';
+  const offer = plan.offer.get(id);
+  if (item.promo && p) out.push('<div class="wk-red">โปร ' + escapeHtml(item.promo.name) + (item.promo.set ? ' (ราคาเซ็ต)' : '') + '</div><div>ราคาปกติ ' + catMoney(p.sell_price) + '</div>' + btn(false, 'ใช้ราคาปกติ'));
+  else if (item.priceHeld && offer) out.push('<div class="wk-red">มีโปร ' + escapeHtml(offer.pr.name) + ': ' + offer.text + ' — ตอนนี้ใช้ราคาที่กำหนดเอง</div>' + btn(true, 'ใช้ราคาโปร'));
+  (plan.gifts.get(id) || []).forEach(x => out.push('<div class="wk-red">ของแถม: ' + escapeHtml(x.d.gift_item) + '</div>'));
+  plan.sets.filter(s => s.ids.includes(id) && (s.why === 'qty' || s.why === 'held')).forEach(s => out.push('<div class="wk-red">⚠ ราคาเซ็ต ' + escapeHtml(s.x.pr.name) +
+    (s.why === 'qty' ? ' ยังไม่ใช้ — จำนวนแต่ละรุ่นในเซ็ตไม่เท่ากัน' : ' ยังไม่ใช้ — มีรายการในเซ็ตที่ใช้ราคาที่กำหนดเอง') + '</div>'));
+  return out.map(h => '<div class="pos-line">' + h + '</div>').join('');
+}
+function posDealText(x, plan) {
+  const name = x.c.ps.map(p => escapeHtml(p.name)).join(' + ');
+  if (x.d.kind === 'percent') {
+    const used = plan.best.get(x.d.product_ids[0]);
+    return name + ' — ลด ' + escapeHtml(x.c.disc) + ' เหลือ ' + catMoney(x.c.promo) + ' (ปกติ ' + catMoney(x.c.reg) + ')' +
+      (used && !used.set && used.c < x.c.promo * 100 ? ' · ไม่ได้ใช้ มีดีลที่ราคาต่ำกว่า' : '');
+  }
+  if (x.d.kind === 'gift') {
+    const item = cart.find(c => c.product_id === x.d.product_ids[0]);
+    return '<span class="wk-red">ของแถม: ' + escapeHtml(x.d.gift_item) + '</span> (มูลค่า ' + catMoney(x.d.gift_value) + ') — ' + name + (item ? ' × ' + item.qty : '');
+  }
+  const s = plan.sets.find(v => v.x === x);
+  const st = !s.why ? 'ใช้แล้ว ' + s.items[0].qty + ' ชุด'
+    : s.why === 'missing' ? 'ยังไม่ครบเซ็ต — ขาด ' + x.c.ps.filter((p, i) => !s.items[i]).map(p => escapeHtml(p.name)).join(', ')
+    : s.why === 'qty' ? '<span class="wk-red">จำนวนไม่เท่ากัน ยังไม่ใช้ราคาเซ็ต</span>'
+    : s.why === 'held' ? '<span class="wk-red">มีรายการใช้ราคาที่กำหนดเอง ยังไม่ใช้ราคาเซ็ต</span>'
+    : s.why === 'cheaper' ? 'ซื้อแยกถูกกว่าหรือเท่ากัน ไม่ใช้ราคาเซ็ต' : 'รุ่นในเซ็ตใช้กับเซ็ตอื่นแล้ว';
+  return 'ราคาเซ็ต ' + name + ' = ' + catMoney(s.setC / 100) + ' (ปกติรวม ' + catMoney(x.c.reg) + ') · ' + st;
+}
+let posBoxHtml = '';
+function posPromoRender(plan) {
+  plan = plan || posPlan();
+  const warn = document.getElementById('posPromoWarn'), note = document.getElementById('posPriceNote'), box = document.getElementById('posPromoBox');
+  warn.hidden = !posPromo.err;
+  warn.innerHTML = !posPromo.err ? '' : '⚠ ' + (posPromo.loaded
+    ? 'โหลดโปรล่าสุดไม่ได้ — ใช้ข้อมูลที่โหลดไว้เมื่อ ' + posPromo.at + ' น. ตรวจราคาเองก่อนบันทึก'
+    : 'โหลดโปรโมชันไม่ได้ — ระบบไม่ได้ใส่ราคาโปรให้ ตรวจราคาเองก่อนบันทึก') + ' (ขายได้ตามปกติ) <button type="button" class="btn btn-sm" onclick="posPromoLoad()">ลองโหลดโปรใหม่</button>';
+  const inCart = new Set(cart.map(c => c.product_id));
+  Object.keys(posPriceNotes).forEach(id => { if (!inCart.has(id)) delete posPriceNotes[id]; });
+  const notes = Object.values(posPriceNotes);
+  if (!notes.length) posPriceHold = false;
+  note.hidden = !notes.length;
+  note.innerHTML = !notes.length ? '' : '⚠ ราคาในตะกร้าเปลี่ยน — ตรวจยอดก่อนบันทึก<ul>' +
+    notes.map(n => '<li>' + escapeHtml(n.name) + ': ' + catMoney(n.from) + ' → ' + catMoney(n.to) + ' · ' + escapeHtml(n.why) + '</li>').join('') +
+    '</ul><button type="button" class="btn btn-sm" onclick="posPriceAck()">รับทราบ</button>';
+  const groups = new Map();
+  plan.touch.forEach(x => groups.set(x.pr, (groups.get(x.pr) || []).concat(x)));
+  const open = k => ' data-k="' + escapeHtml(k) + '" ontoggle="posPromoShut[this.dataset.k] = !this.open"' + (posPromoShut[k] ? '' : ' open');
+  const html = !groups.size ? '' : '<div class="wk-red">⚠ บิลนี้มีสินค้าโปร — อ่านเงื่อนไขก่อนบันทึก</div>' + [...groups].map(([pr, xs]) =>
+    '<details' + open('p' + pr.id) + '><summary><strong>' + escapeHtml(pr.name) + '</strong> · ถึง ' + fmtDate(pr.ends_on) + '</summary>' +
+    '<ul>' + xs.map(x => '<li>' + posDealText(x, plan) + '</li>').join('') + '</ul>' +
+    ((pr.conditions || []).length ? '<div class="wk-red">เงื่อนไข</div><ul class="wk-red">' + pr.conditions.map(c => '<li>' + escapeHtml(c) + '</li>').join('') + '</ul>' : '') +
+    (pr.source_note ? '<details class="pos-src"' + open('s' + pr.id) + '><summary class="wk-red">ที่มา / หมายเหตุภายใน</summary><div class="wk-red">' + escapeHtml(pr.source_note) + '</div></details>' : '') +
+    '</details>').join('');
+  box.hidden = !html;
+  if (html !== posBoxHtml || !box.innerHTML) box.innerHTML = posBoxHtml = html;
+}
+
 function addToCart(productId) {
   if (cartBusy()) return;
   const p = products.find(x => x.id === productId);
@@ -5849,14 +6067,17 @@ function removeUnitFromCart(idx, unitId) {
 
 function hasSerials(item) { return !!(item.unit_ids && item.unit_ids.length); }
 
-function renderCart() {
+function renderCart(source) {
+  if (posPromoSync(source)) showToast('⚠️ ราคาในตะกร้าเปลี่ยน — ดูรายการเหนือตะกร้า');
   const el = document.getElementById('cartList');
   if (cartSel >= cart.length) cartSel = cart.length - 1;
   if (cart.length === 0) {
     el.innerHTML = '<div class="empty">ยังไม่มีสินค้าในตะกร้า — ค้นหาหรือยิงบาร์โค้ดเพื่อเริ่มขาย</div>';
     renderCartSummary();
+    posPromoRender();
     return;
   }
+  const plan = posPlan();
   el.innerHTML = '<table class="data cart-tbl"><thead><tr><th style="padding:10px 14px;">สินค้า</th>' +
     '<th style="padding:10px 14px;">จำนวน</th><th class="num" style="padding:10px 14px;">ราคาต่อหน่วย</th>' +
     '<th class="num" style="padding:10px 14px;">รวม</th><th></th></tr></thead><tbody>' +
@@ -5870,6 +6091,7 @@ function renderCart() {
           (hasSerials(item) ? '<div class="serials">' + item.serials.map((s, si) =>
             '<span class="serial">🔖 ' + escapeHtml(s) + '<button type="button" onclick="event.stopPropagation(); removeUnitFromCart(' + idx +
             ', \'' + item.unit_ids[si] + '\')" aria-label="เอาซีเรียลนี้ออก" title="เอาซีเรียลนี้ออก">✕</button></span>').join('') + '</div>' : '') +
+          posLineHtml(item, idx, plan) +
         '</td>' +
         '<td>' + (hasSerials(item)
           ? '<strong>' + item.qty + ' เครื่อง</strong>'
@@ -5883,7 +6105,9 @@ function renderCart() {
         '<td><button class="btn btn-sm btn-ghost" type="button" onclick="event.stopPropagation(); removeFromCart(' + idx + ')" title="ลบออกจากตะกร้า (Delete)" aria-label="ลบออกจากตะกร้า">✕</button></td>' +
       '</tr>';
     }).join('') + '</tbody></table>';
+  cart.forEach(item => { item.shown = true; });
   renderCartSummary();
+  posPromoRender(plan);
 }
 
 // ชื่อรุ่น/SKU มีขีด (DDJ-FLX4) ซึ่งเบราว์เซอร์ถือเป็นที่ตัดบรรทัด — ห่อทีละคำด้วย nowrap ให้ตัดได้แค่ระหว่างคำ
@@ -5925,6 +6149,9 @@ function setPrice(idx, val) {
   const n = parseFloat(val);
   if (isNaN(n) || n < 0) { showToast('⚠️ ราคาต่อหน่วยต้องไม่ติดลบ'); renderCart(); return; }
   cart[idx].unit_price = n;
+  cart[idx].priceHeld = true;           // ราคาที่พนักงานพิมพ์เอง ระบบโปรห้ามทับ
+  cart[idx].promo = null;
+  delete posPriceNotes[cart[idx].product_id];
   renderCart();
 }
 
@@ -5983,11 +6210,22 @@ async function submitSale() {
 
   // ออเดอร์เว็บอาจเพิ่งจองของ — ดึงล่าสุดก่อนตัดสิน (เตือนอย่างเดียว · ดึงไม่ได้ = ขายต่อได้ตามปกติ)
   // ล็อกปุ่มและตะกร้าระหว่างรอ แล้วจึงเก็บข้อมูลบิลจากหน้าจอ ณ ตอนนั้น (ห้ามย้ายการเก็บข้อมูลขึ้นไปก่อน await)
+  const typing = document.activeElement;
+  if (typing && typing.closest && typing.closest('#cartList')) typing.blur();         // ค่าที่พิมพ์ค้าง (กด F9) ต้องเข้าตะกร้าก่อน
   const btn = document.getElementById('saveSaleBtn'), btnLabel = btn.innerHTML, resvUid = currentUserId;
   submittingSale = true; btn.disabled = true; btn.textContent = 'กำลังตรวจยอดจองเว็บ…';
+  const promoWait = posPromoLoad().catch(e => console.error('[POS promos]', e));          // โปรมีปัญหาต้องไม่ทำให้ตะกร้าล็อกค้าง
   const resvOk = await webResvLoad();
+  await promoWait;
   submittingSale = false; btn.disabled = false; btn.innerHTML = btnLabel;
   if (resvUid !== currentUserId) return;
+  // ปลดล็อกแล้วใช้โปร/วันที่ล่าสุด — ราคาเปลี่ยนโดยพนักงานยังไม่ได้สั่งบันทึกกับยอดใหม่ ต้องหยุดให้ตรวจก่อน
+  renderCart('data');
+  if (posPriceHold) {
+    posPriceHold = false;
+    showToast('⚠️ ราคาในตะกร้าเปลี่ยน — ยังไม่ได้บันทึก ตรวจยอดแล้วกดบันทึกอีกครั้ง');
+    return;
+  }
 
   for (const item of cart) {
     if (!item.qty || item.qty <= 0) { showToast('⚠️ จำนวนสินค้าในตะกร้าต้องมากกว่า 0'); return; }
@@ -6308,7 +6546,7 @@ function showSection(id, mode) {
     if (id === 'transfer') { renderTransfer(); loadTransfer(); }
     if (id === 'teach') { renderTeach(); loadTeach(); }
     if (id === 'mail') loadMailList();
-    if (id === 'pos') { renderSellers(); webResvLoad().then(ok => { if (ok && current === 'pos') renderCart(); }); }
+    if (id === 'pos') { renderSellers(); posPromoLoad(); webResvLoad().then(ok => { if (ok && current === 'pos') renderCart('data'); }); }
     if (id === 'webshop') shpShow();
     if (id === 'calendar') loadCalendar();
     if (id === 'discord') dcOpen();
