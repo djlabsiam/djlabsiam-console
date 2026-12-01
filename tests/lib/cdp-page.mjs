@@ -13,7 +13,7 @@
  * ใช้ WebSocket ของ Node เอง (Node ≥ 22) ไม่ต้องลงแพ็กเกจเพิ่ม
  */
 
-import { mkdtempSync, readFileSync, existsSync, writeFileSync, rmSync, readdirSync, copyFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, writeFileSync, rmSync, readdirSync, copyFileSync } from 'node:fs';
 import { spawn } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
@@ -48,10 +48,16 @@ export async function runCdpPage({ root, file, mock, tests, hash, width, height,
   const lines = [], errors = [];
   let ws = null, done = false;
   try {
-    // Chrome เขียนพอร์ตที่สุ่มได้ลงไฟล์นี้เมื่อพร้อม
+    // Chrome เขียนพอร์ตที่สุ่มได้ลงไฟล์นี้เมื่อพร้อม — บนวินโดวส์อ่านตอนยังเขียนไม่เสร็จได้ EBUSY / ไฟล์ครึ่งเดียว ให้อ่านซ้ำ
     const portFile = join(profile, 'DevToolsActivePort');
-    for (let i = 0; i < 200 && !existsSync(portFile); i++) await sleep(50);
-    const [port] = readFileSync(portFile, 'utf8').split('\n');
+    let port = '';
+    for (let i = 0; !port; i++) {
+      try {
+        const parts = readFileSync(portFile, 'utf8').split('\n');
+        if (parts.length > 1) port = parts[0];
+      } catch (e) { if (i >= 200) throw e; }
+      if (!port) { if (i >= 200) throw new Error('Chrome ไม่เขียนพอร์ตลง DevToolsActivePort ครบ'); await sleep(50); }
+    }
     const list = await (await fetch('http://127.0.0.1:' + port + '/json/list')).json();
     const page = list.find(t => t.type === 'page');
     ws = new WebSocket(page.webSocketDebuggerUrl);
