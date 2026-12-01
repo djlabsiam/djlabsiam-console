@@ -1,5 +1,5 @@
 /**
- * เทสต์หมวด "ร้านออนไลน์" ของ desk.html (migration 086 + 088) — รัน: node tests/desk-webshop.mjs
+ * เทสต์หมวด "ร้านออนไลน์" ของ desk.html (migration 086 + 088 + 089) — รัน: node tests/desk-webshop.mjs
  *
  * ไฟล์จริงทุกบรรทัด สลับเฉพาะแท็ก Supabase เป็นฐานปลอม (lib/webshop-mock.mjs · ข้อมูลสมมติทั้งหมด · ไม่แตะฐานจริง)
  *   WS_ROOT=<โฟลเดอร์ที่มี desk.html อีกฉบับ>   ใช้ทำ mutation
@@ -40,6 +40,12 @@ const codes = s => s.split('').map(c => /\\d/.test(c) ? 'Digit' + c : 'Key' + c)
 async function scan(s) { if (document.activeElement) document.activeElement.blur(); burst(codes(s)); await sleep(150); }
 const smallText = root => Array.from(root.querySelectorAll('*')).filter(e => e.offsetParent !== null && Array.from(e.childNodes).some(n => n.nodeType === 3 && n.textContent.trim()) && parseFloat(getComputedStyle(e).fontSize) < 14).map(e => e.tagName + '.' + e.className);
 async function openSec() { showSection('webshop'); await sleep(450); }
+// คืนเงิน (089)
+const reload = async () => { await shpLoad(); await sleep(150); };
+const addPay = (n, amt) => FAKE.web_payment_events.push({ id: ++evSeq, order_id: 'o' + n, provider: 'qr', amount: amt, matched: true, received_at: new Date().toISOString(), admins: null });
+const addRefund = (n, amt, note, upto) => FAKE.web_order_refunds.push({ id: ++evSeq, order_id: 'o' + n, upto_payment_id: upto === undefined ? lastPay('o' + n) : upto, amount: amt, note, admin_id: 'u1', refunded_at: new Date().toISOString(), admins: { full_name: 'คนทดสอบ' } });
+const dueOrder = n => { FAKE.web_orders.push(order(n, 'cancelled', { cancelled_at: iso(-3), cancel_reason: 'ทดสอบ', paid_at: iso(-4) })); addPay(n, ord(n).total); };
+const tryRefund = async (amt, note) => { type('shpRefAmt', amt); type('shpRefNote', note); $('toast').textContent = ''; act('refund').click(); await sleep(120); return $('confirmDialog').open; };
 `;
 const page = body => `<script>
 window.addEventListener('load', () => setTimeout(runTests, 300));
@@ -457,11 +463,19 @@ const T_ADMIN = page(`
   FAKE.web_shop_settings[0].beam_on = true;
   $('shpTabs').querySelector('[data-tab="settings"]').click(); await sleep(400);
   ok('บัญชีรับเงินและรูป QR ล็อก (เจ้าของเท่านั้น)', $('shpS_bank_name').disabled && $('shpS_bank_account_no').disabled && $('shpS_bank_account_name').disabled && $('shpS_qrimg').disabled && !$('shpS_qrfile'));
-  ok('สวิตช์ที่ปิดอยู่เปิดไม่ได้ · ที่เปิดอยู่ปิดได้', $('shpS_shop_open').disabled && $('shpS_qr_on').disabled && !$('shpS_beam_on').disabled);
+  const sw = () => ['shop_open', 'qr_on', 'beam_on'].map(k => $('shpS_' + k));
+  ok('ผู้ดูแลเปิดและปิดสวิตช์ได้ทุกตัว (089) · ข้อความบอกสิทธิ์ตรง', sw().every(e => !e.disabled) && /ผู้ดูแลเปิดและปิดสวิตช์ได้/.test($('shpSetBox').textContent) && !/การเปิดเป็นสิทธิ์เจ้าของ/.test($('shpSetBox').textContent));
   $('shpS_beam_on').click(); type('shpS_pii_days', '60'); $('shpSetSave').click(); await sleep(500);
   const p = rpcs('web_shop_settings_set')[0].args.p;
-  ok('patch ของผู้ดูแลไม่มีคีย์บัญชีเลย · ฐานรับ', JSON.stringify(Object.keys(p).sort()) === '["beam_on","pii_days"]' && FAKE.web_shop_settings[0].beam_on === false, JSON.stringify(p));
-  ok('ปิดแล้วเปิดกลับไม่ได้จากหน้าจอ', $('shpS_beam_on').disabled);
+  ok('patch ของผู้ดูแลไม่มีคีย์บัญชีเลย · ปิดสวิตช์ไม่ต้องยืนยัน', JSON.stringify(Object.keys(p).sort()) === '["beam_on","pii_days"]' && FAKE.web_shop_settings[0].beam_on === false, JSON.stringify(p));
+  $('shpS_beam_on').click(); $('shpS_shop_open').click(); $('shpSetSave').click(); await sleep(200);
+  ok('ผู้ดูแลกำลังจะเปิด: ยังต้องยืนยันก่อน แดงตัวหนา', /กำลังจะเปิด: เปิดร้านออนไลน์.*รับผ่อนผ่าน Beam/.test(dlg()) && redBold($('confirmBody').querySelector('.wk-red')) && rpcs('web_shop_settings_set').length === 1, dlg());
+  await clickOk();
+  ok('ยืนยันแล้วเปิดได้จริง', FAKE.web_shop_settings[0].shop_open === true && FAKE.web_shop_settings[0].beam_on === true && sw()[0].checked && !fatal(), fatal());
+
+  shpTab('orders'); await sleep(300); await pick(6);
+  act('refund-open').click(); await sleep(100); await tryRefund('3150', 'อ้างอิง ADMIN-1'); await clickOk();
+  ok('ผู้ดูแลบันทึกคืนเงินได้', rpcs('web_order_refund').length === 1 && FAKE.web_order_refunds.length === 1 && /คืนเงินแล้ว/.test(det()), fatal());
 `);
 
 // ───────── หน้า 4: พนักงาน ─────────
@@ -483,6 +497,125 @@ const T_STAFF = page(`
   ok('พนักงานออกบิล/ส่งได้', ord(4).status === 'shipped');
   await pick(7); act('complete').click(); await sleep(100); await clickOk();
   ok('พนักงานปิดงานได้', ord(7).status === 'completed');
+  // คืนเงิน: เห็นว่าต้องคืนและประวัติ แต่ไม่มีปุ่ม
+  addRefund(6, 100, 'ประวัติเก่า', 0); await reload(); await pick(6);
+  ok('พนักงานเห็นว่าต้องคืนเงิน + ประวัติคืน แต่ไม่มีปุ่ม', /ต้องคืนเงิน 1 ออเดอร์/.test($('shpFlags').textContent) && /ต้องคืนเงินลูกค้า 3,150\\.00/.test(det()) && /ประวัติคืนเงิน.*ประวัติเก่า/.test(det()) && /บันทึกคืนเงินทำได้เฉพาะ/.test(det()) && !act('refund-open') && !$('shpRefAmt'), det());
+  shpAct('refund-open'); shp.det.mode = 'refund'; shp.det.ramount = '1'; shp.det.rnote = 'x'; shpAct('refund'); shpDetRender(); await sleep(100);
+  ok('บังคับผ่านโค้ดก็ไม่มีฟอร์ม/หน้าต่าง', !$('confirmDialog').open && !$('shpRefAmt') && rpcs('web_order_refund').length === 0);
+  const rr = await db.rpc('web_order_refund', { p_order: 'o6', p_amount: 1, p_note: 'x' });
+  ok('ฐานปฏิเสธพนักงานบันทึกคืนเงิน', rr.data.reason === 'forbidden');
+`);
+
+// ───────── หน้า 7: เจ้าของ — บันทึกคืนเงิน (089) ─────────
+const T_REFUND = page(`
+  L('=== ร้านออนไลน์: คืนเงิน ===');
+  await login(); await openSec();
+  const flags = () => $('shpFlags').textContent;
+  const badges = n => Array.from(row(n).querySelectorAll('.st')).map(e => e.textContent);
+  const top = () => Array.from($('shpDet').firstElementChild.querySelectorAll('.st')).map(e => e.textContent);
+  ok('แถบเตือนต้องคืนเงินมาจาก view · ไม่มีข้อความ "ยังไม่มีปุ่ม" แล้ว', /ต้องคืนเงิน 1 ออเดอร์/.test(flags()) && !/ยังไม่มีปุ่ม/.test(flags()) && CALLS.some(c => c.table === 'web_order_refund_due'), flags());
+
+  // ยกเลิก + มีเงินเข้า แต่บันทึกคืนแล้ว = ฐานไม่นับ หน้าจอต้องไม่คำนวณเองจาก paid_at
+  dueOrder(21); addRefund(21, 3150, 'REF-21'); await reload(); filt('all').click();
+  ok('ใบที่คืนแล้ว: ป้าย "คืนเงินแล้ว" ไม่ใช่ "ต้องคืนเงิน" · ไม่นับในตัวกรอง', badges(21).includes('คืนเงินแล้ว') && !badges(21).includes('ต้องคืนเงิน') && badges(6).includes('ต้องคืนเงิน') && !badges(6).includes('คืนเงินแล้ว') && !badges(10).includes('คืนเงินแล้ว') && !badges(10).includes('ต้องคืนเงิน') && count('refund') === 1, badges(21).join() + ' ' + count('refund'));
+  filt('open').click(); ok('งานค้างไม่รวมใบที่คืนแล้ว', !row(21) && !!row(6));
+
+  // view โหลดไม่ได้
+  MODE.fail.web_order_refund_due = 'ฐานล่มชั่วคราว'; noFatal(); await reload();
+  ok('โหลด view ไม่ได้: เตือนแดงตัวหนา บอกว่ายังไม่ทราบ ตัวกรองขึ้น ?', /โหลดรายการต้องคืนเงินไม่สำเร็จ/.test(flags()) && /ฐานล่มชั่วคราว/.test(flags()) && redBold($('shpFlags').firstElementChild) && /ต้องคืนเงิน \\?/.test(filt('refund').textContent), flags() + ' | ' + filt('refund').textContent);
+  filt('refund').click();
+  ok('ตัวกรองต้องคืนเงินตอนโหลดไม่ได้: ไม่บอกว่าไม่มีรายการ', /โหลดรายการต้องคืนเงินไม่สำเร็จ/.test($('shpRows').textContent) && !/ไม่มีออเดอร์ในตัวกรองนี้/.test($('shpRows').textContent), $('shpRows').textContent);
+  filt('all').click();
+  ok('ไม่รู้ว่าคืนครบไหม = ไม่ติดป้าย "คืนเงินแล้ว" · ออเดอร์ยังแสดงครบ', !!row(21) && !badges(21).includes('คืนเงินแล้ว'));
+  await pick(6);
+  ok('รายละเอียด: เตือนว่าตรวจสอบไม่ได้ ไม่มีปุ่มคืนเงิน', /ตรวจสอบไม่ได้ว่าออเดอร์นี้ต้องคืนเงินหรือไม่/.test(det()) && !act('refund-open'), det());
+  await pick(21); ok('ใบที่คืนแล้วตอน view ล่ม: ไม่ยืนยันว่าคืนแล้ว', !top().includes('คืนเงินแล้ว') && /ตรวจสอบไม่ได้/.test(det()));
+  await pick(1); ok('ออเดอร์ที่ไม่ได้ยกเลิกไม่ขึ้นเตือนคืนเงิน', !/ตรวจสอบไม่ได้ว่าออเดอร์/.test(det()));
+  delete MODE.fail.web_order_refund_due; closeDetail(); noFatal(); await reload();
+  ok('โหลดได้อีกครั้ง: เตือนหาย ตัวเลขกลับมา', !/ไม่สำเร็จ/.test(flags()) && count('refund') === 1);
+
+  // ประวัติคืน / รายการเงินเข้าโหลดไม่ได้
+  MODE.fail.web_order_refunds = 'x'; await reload(); await pick(6);
+  ok('ประวัติคืนโหลดไม่ได้: บอกในหน้ารายการ · ในออเดอร์ไม่ให้บันทึก', /โหลดประวัติคืนเงินไม่สำเร็จ/.test($('shpAlert').textContent) && /ยังบันทึกคืนไม่ได้/.test(det()) && /โหลดประวัติคืนเงินไม่สำเร็จ/.test(det()) && !act('refund-open'), det());
+  delete MODE.fail.web_order_refunds; MODE.fail.web_payment_events = 'x'; await reload(); await pick(6);
+  ok('รายการเงินเข้าโหลดไม่ได้: ไม่ให้บันทึก (เตือนก่อนโอนไม่ได้)', /ยังบันทึกคืนไม่ได้/.test(det()) && !act('refund-open'), det());
+  delete MODE.fail.web_payment_events; closeDetail();
+
+  // เก่ากว่ารายการล่าสุดที่ดึงมา
+  MODE.orderCap = 5; await reload(); filt('refund').click();
+  ok('ออเดอร์ต้องคืนที่เก่ากว่ารายการล่าสุด: ดึงเพิ่มและเปิดได้', rows().map(r => r.dataset.shp).join() === 'o6' && count('refund') === 1 && !/ล่าสุด\\)/.test($('shpStamp').textContent), rows().map(r => r.dataset.shp).join());
+  MODE.failIn = 'web_orders'; await reload();
+  ok('ดึงออเดอร์เก่าเพิ่มไม่ได้: เตือน ไม่ทำเหมือนไม่มี', /โหลดรายการต้องคืนเงินไม่สำเร็จ/.test(flags()) && /\\?/.test(filt('refund').textContent), flags());
+  MODE.failIn = null; MODE.orderCap = 0; await reload(); filt('all').click();
+
+  // ฟอร์ม
+  await pick(6);
+  ok('ต้องคืน: เตือนแดงบอกยอด + ปุ่มบันทึกคืนเงิน · ยังไม่มีประวัติ', /ต้องคืนเงินลูกค้า 3,150\\.00 บาท/.test(det()) && !!act('refund-open') && !/ประวัติคืนเงิน/.test(det()) && !$('shpRefAmt'), det());
+  act('refund-open').click(); await sleep(150);
+  const hint = Array.from($('shpDet').querySelectorAll('.wk-red')).find(e => /ไม่ใช่เลขบัญชีหรือชื่อลูกค้า/.test(e.textContent));
+  ok('ยอดตั้งต้น = ยอดที่รับไว้ · หมายเหตุว่าง จำกัด 300 · คำบอกแดงตัวหนา', $('shpRefAmt').value === '3150.00' && $('shpRefNote').value === '' && $('shpRefNote').maxLength === 300 && redBold(hint) && /เลขอ้างอิงการโอน/.test(hint.textContent) && /ระบบไม่โอนเงินให้/.test(det()));
+  for (const v of ['', '0', '-1', '3150.01', '12.345', 'abc']) ok('ยอด "' + v + '" = ไม่เปิดหน้าต่าง', !(await tryRefund(v, 'TX')) && /ยอดคืน/.test(toast()), toast());
+  for (const [name, v] of [['ว่าง', ''], ['เว้นวรรคล้วน', '   '], ['ยาว 301', 'ก'.repeat(301)]]) ok('หมายเหตุ' + name + ' = ไม่เปิดหน้าต่าง', !(await tryRefund('3150', v)) && /หมายเหตุ/.test(toast()), toast());
+  ok('หมายเหตุยาว 300 ผ่าน', await tryRefund('3150', 'ก'.repeat(300))); await cancelDlg();
+  ok('ยังไม่ยิงฟังก์ชันเลย', rpcs('web_order_refund').length === 0);
+  await tryRefund('3,150', 'อ้างอิง TX-1');
+  ok('หน้ายืนยัน: ยอดรับไว้ ยอดคืน หมายเหตุ · บันทึกอย่างเดียว ลบ/แก้ไม่ได้ (แดงตัวหนา)', /ยอดที่รับไว้ \\(ก้อนล่าสุด\\)3,150\\.00/.test(dlg()) && /ยอดที่บันทึกว่าคืน3,150\\.00/.test(dlg()) && /อ้างอิง TX-1/.test(dlg()) && /เป็นการบันทึกเท่านั้น ระบบไม่โอนเงิน · บันทึกแล้วลบหรือแก้ไม่ได้/.test(dlg()) && Array.from($('confirmBody').querySelectorAll('.wk-red')).every(redBold) && !!$('confirmBody').querySelector('.wk-red'), dlg());
+  ok('คืนครั้งแรก เงินเข้าแถวเดียว: ไม่ขึ้นคำเตือนซ้ำ/คืนไม่เต็ม', !$('confirmBody').querySelector('.shp-refund-again') && !/คืนไม่เต็มยอด/.test(dlg()));
+  await cancelDlg();
+  ok('ปิดหน้าต่าง = ไม่ยิง ค่าที่พิมพ์ยังอยู่', rpcs('web_order_refund').length === 0 && $('shpRefAmt').value === '3,150' && $('shpRefNote').value === 'อ้างอิง TX-1');
+  const evil = 'TX-2 <img id="xss_rnote" src=x onerror="window.__xss=1">';
+  await tryRefund('3000', '  ' + evil + '  ');
+  ok('คืนไม่เต็มยอด: เตือนแดงว่ารายการจะปิด', /คืนไม่เต็มยอด ขาด 150\\.00 บาท/.test(dlg()) && /รายการนี้ปิด/.test(dlg()), dlg());
+  ok('หมายเหตุอันตรายในหน้าต่างเป็นตัวหนังสือ', !document.querySelector('[id^="xss_"]') && /<img id="xss_rnote"/.test(dlg()));
+  $('confirmOkBtn').click(); $('confirmOkBtn').click(); runConfirm(); await sleep(700);
+  const c = rpcs('web_order_refund');
+  ok('กดซ้ำ = ยิงครั้งเดียว ส่ง 3 ค่าตาม 089 (ตัดเว้นวรรค)', c.length === 1 && JSON.stringify(c[0].args) === JSON.stringify({ p_order: 'o6', p_amount: 3000, p_note: evil }), JSON.stringify(c));
+  ok('บันทึกแล้ว: บอกสำเร็จ แถบต้องคืนหาย แถวและแผงขึ้น "คืนเงินแล้ว" ปุ่มหาย', /บันทึกคืนเงินแล้ว/.test(toast()) && !/ต้องคืนเงิน \\d+ ออเดอร์/.test(flags()) && badges(6).includes('คืนเงินแล้ว') && top().includes('คืนเงินแล้ว') && !act('refund-open') && !$('shpRefAmt') && !/ต้องคืนเงินลูกค้า/.test(det()) && count('refund') === 0, toast() + ' ' + flags());
+  const hist = () => $('shpDet').querySelector('.shp-refunds');
+  ok('ประวัติคืน: ยอด คนบันทึก เวลา หมายเหตุ', !!hist() && /3,000\\.00 บาท · คนทดสอบ/.test(hist().textContent) && /\\d{1,2}:\\d{2}/.test(hist().textContent) && hist().textContent.includes(evil), hist() && hist().textContent);
+  ok('หมายเหตุอันตรายในประวัติและเหตุการณ์เป็นตัวหนังสือ', !document.querySelector('[id^="xss_"]') && window.__xss === undefined && /บันทึกคืนเงิน/.test(det()), window.__xss);
+
+  // อีกคนบันทึกไปก่อน
+  dueOrder(22); await reload(); await pick(22); act('refund-open').click(); await sleep(100); await tryRefund('3150', 'ของเรา');
+  addRefund(22, 100, 'อีกคนบันทึก'); noFatal(); await clickOk();
+  ok('already_refunded: บอกเป็นภาษาคน โหลดใหม่ ปุ่มหาย เห็นรายการของอีกคน', /บันทึกว่าคืนแล้ว \\(100\\.00 บาท/.test(fatal()) && /ไม่ได้บันทึกซ้ำ/.test(fatal()) && !act('refund-open') && !$('shpRefAmt') && /อีกคนบันทึก/.test(det()) && shp.det.mode === null && FAKE.web_order_refunds.filter(r => r.order_id === 'o22').length === 1, fatal()); noFatal();
+
+  // ฐานปฏิเสธแบบอื่น
+  dueOrder(23); await reload(); await pick(23); act('refund-open').click(); await sleep(100); await tryRefund('3150', 'TX-23');
+  ord(23).paid_amount = 2000; await clickOk();
+  ok('ยอดเกินที่ฐานรับ: บอกยอดสูงสุด และฟอร์มยังอยู่พร้อมเพดานใหม่', /ไม่เกินยอดที่รับไว้ 2,000\\.00/.test(fatal()) && !!$('shpRefAmt') && /ไม่เกิน 2,000\\.00/.test(det()), fatal()); noFatal();
+  MODE.fail.web_order_refund = 'เน็ตล่ม'; await tryRefund('2000', 'TX-23'); await clickOk();
+  ok('เรียกฐานล้ม: แถบแดง ไม่บอกว่าสำเร็จ ยังต้องคืนอยู่', /บันทึกคืนเงินไม่สำเร็จ: เน็ตล่ม/.test(fatal()) && !/บันทึกคืนเงินแล้ว/.test(toast()) && /ต้องคืนเงินลูกค้า/.test(det()), fatal()); delete MODE.fail.web_order_refund; noFatal();
+  await tryRefund('2000', 'TX-23'); ord(23).status = 'review'; await clickOk();
+  ok('สถานะเปลี่ยนระหว่างนั้น: บอกสถานะปัจจุบันเป็นภาษาคน', /เฉพาะออเดอร์ที่ยกเลิกแล้ว \\(ตอนนี้: ต้องตรวจ\\)/.test(fatal()) && !act('refund-open') && !/ต้องคืนเงินลูกค้า/.test(det()), fatal()); noFatal();
+  const said = ['forbidden', 'not_found', 'note_required', 'bad_amount', 'nothing_to_refund'].map(reason => shpRefundReason({ reason }));
+  ok('reason ที่เหลือแปลเป็นไทยทุกตัว', said.every(t => /[ก-๙]/.test(t) && !/ฐานข้อมูลตอบว่า|[a-z]+_[a-z]+/.test(t)) && !/ออเดอร์ที่ต้องตรวจ/.test(said[3]), said.join(' | '));
+
+  // เตือนตรวจก่อนโอน
+  dueOrder(24); addPay(24, 500); await reload(); await pick(24); act('refund-open').click(); await sleep(100); await tryRefund('3150', 'TX-24');
+  const again = () => $('confirmBody').querySelector('.shp-refund-again');
+  ok('เงินเข้า 2 แถว: เตือนแดงตัวหนาให้ตรวจก่อนโอน + แสดงรายการ', redBold(again()) && /ตรวจยอดและรายการที่คืนไปแล้วก่อนโอน/.test(again().textContent) && /เงินก้อนล่าสุด/.test(again().textContent) && /เขียนยอดจริงในหมายเหตุ/.test(again().textContent) && /เงินเข้า 2 รายการ.*500\\.00 บาท/.test(dlg()) && /บันทึกคืนไปแล้ว 0 รายการ/.test(dlg()), dlg());
+  await cancelDlg();
+  dueOrder(25); addRefund(25, 77, 'รอบก่อน', 0); await reload();
+  ok('เคยคืนแล้วแต่มีเงินก้อนใหม่: ป้ายยังเป็น "ต้องคืนเงิน"', (filt('all').click(), badges(25).includes('ต้องคืนเงิน') && !badges(25).includes('คืนเงินแล้ว')));
+  await pick(25); ok('แผง: ประวัติเดิมแสดง ไม่ติดป้ายคืนแล้ว', /รอบก่อน/.test(det()) && !top().includes('คืนเงินแล้ว') && !!act('refund-open'));
+  act('refund-open').click(); await sleep(100); await tryRefund('3150', 'TX-25');
+  ok('refunded_before > 0 (เงินเข้าแถวเดียว): ก็เตือน', redBold(again()) && /บันทึกคืนไปแล้ว 1 รายการ.*77\\.00 บาท/.test(dlg()), dlg());
+  await cancelDlg();
+  addRefund(24, 10, 'คืนบางส่วน'); ord(24).status = 'review'; await reload(); await pick(24);
+  ok('ออเดอร์กลับมา "ต้องตรวจ" หลังเคยคืน: เห็นประวัติ ไม่ติดป้ายคืนแล้ว ไม่มีปุ่มคืน', /ประวัติคืนเงิน.*คืนบางส่วน/.test(det()) && !top().includes('คืนเงินแล้ว') && !act('refund-open') && (filt('all').click(), !badges(24).includes('คืนเงินแล้ว')));
+  await pick(25); act('refund-open').click(); await sleep(100);
+  ok('ตัวหนังสือในแผงคืนเงินไม่เล็กกว่า 14px', smallText($('detail')).length === 0, smallText($('detail')).join());
+  ok('ไม่มีการเขียนตารางตรง ๆ', !CALLS.some(c => c.op === 'write'));
+
+  // ออกจากระบบ
+  await tryRefund('3150', 'ความลับก่อนออก'); const n = rpcs('web_order_refund').length;
+  await db.auth.signOut(); await sleep(500);
+  ok('ออกจากระบบตอนหน้าต่างเปิด: ปิดและล้าง ไม่ยิง', !$('confirmDialog').open && !/ความลับก่อนออก|รอบก่อน/.test(['sec-webshop', 'detail', 'confirmDialog'].map(id => $(id).innerHTML).join('')) && Object.keys(shp.due).length === 0 && rpcs('web_order_refund').length === n);
+  await login(); await sleep(500); await pick(25); act('refund-open').click(); await sleep(100); await tryRefund('3150', 'TX-25');
+  MODE.holdTable = 'web_order_refund'; let rel; MODE.hold = new Promise(r => rel = r); $('confirmOkBtn').click(); await sleep(100);
+  await db.auth.signOut(); await sleep(300); $('toast').textContent = ''; noFatal(); rel(); MODE.hold = null; await sleep(500);
+  ok('ผลที่มาหลังออกจากระบบถูกทิ้ง (ไม่ขึ้นข้อความของคนก่อน)', !/คืนเงิน/.test(toast()) && !fatal() && shp.orders.length === 0, toast() + fatal());
 `);
 
 // ───────── หน้า 5: ยังไม่รัน 086 ─────────
@@ -515,11 +648,15 @@ const R_PHONE = `
   shpTab('orders'); await sleep(300); await pick(3);
   const d = $('detail').getBoundingClientRect(), b = Array.from($('shpDet').querySelectorAll('.shp-box'));
   ok('แผงออเดอร์: กล่องพัสดุอยู่ในจอ', b.length === 3 && b.every(x => x.getBoundingClientRect().right <= innerWidth + 0.5 && x.scrollWidth <= x.clientWidth + 1), Math.round(d.right));
+  await pick(6); act('refund-open').click(); await sleep(200);
+  const f = Array.from($('shpDet').querySelectorAll('button, input, textarea')).filter(e => e.offsetParent !== null);
+  ok('ฟอร์มคืนเงินบนมือถือ: เป้ากด ≥ 44px · ช่องกรอก ≥ 16px · อยู่ในจอ', !!$('shpRefAmt') && f.every(e => { const r = e.getBoundingClientRect(); return r.height >= 43.5 && r.right <= innerWidth + 0.5 && (e.tagName === 'BUTTON' || parseFloat(getComputedStyle(e).fontSize) >= 16); }),
+    f.map(e => (e.id || e.textContent.trim().slice(0, 10)) + ' ' + Math.round(e.getBoundingClientRect().height) + '/' + Math.round(e.getBoundingClientRect().right)).join(' | '));
 `;
 
 let allOk = true;
 const only = process.env.WS_ONLY ? new RegExp(process.env.WS_ONLY) : null;
-for (const [name, cfg, tests] of [['1 เจ้าของ รายการ/เงิน', { role: 'owner', xss: true }, T_LIST], ['2 เจ้าของ ออกบิล/ตั้งค่า', { role: 'owner' }, T_OPS], ['3 ผู้ดูแล', { role: 'admin' }, T_ADMIN], ['4 พนักงาน', { role: 'staff' }, T_STAFF], ['5 ยังไม่รัน 086', { role: 'owner', no086: true }, T_NO086]]) {
+for (const [name, cfg, tests] of [['1 เจ้าของ รายการ/เงิน', { role: 'owner', xss: true }, T_LIST], ['2 เจ้าของ ออกบิล/ตั้งค่า', { role: 'owner' }, T_OPS], ['3 ผู้ดูแล', { role: 'admin' }, T_ADMIN], ['4 พนักงาน', { role: 'staff' }, T_STAFF], ['5 ยังไม่รัน 086', { role: 'owner', no086: true }, T_NO086], ['7 คืนเงิน', { role: 'owner' }, T_REFUND]]) {
   if (only && !only.test(name)) continue;
   console.log('\n── ' + name + ' ──');
   const r = runPage({ root, file: 'desk.html', mock: mockFor(cfg), tests, flags: ['--virtual-time-budget=240000', '--window-size=1440,900'] });
@@ -552,6 +689,11 @@ if (process.env.WS_SHOTS) {
   $('shpSetSave').scrollIntoView(); await wait(); await shot('webshop-11-settings-bottom.png');
   FAKE.web_orders.push(order(20, 'pending', { web_order_items: [line('p-flx', 2, 11900)] }));
   showSection('pos'); await sleep(400); cart = []; addToCart('p-flx'); changeQty(0, 1); await wait(); await shot('webshop-12-pos-warning.png');
+  closeDetail(); await openSec(); shpTab('orders'); addRefund(6, 1000,'โอนคืนรอบแรก อ้างอิง TEST-REF-001', 0); await reload();
+  filt('refund').click(); await wait(); await shot('webshop-13-refund-list.png');
+  await pick(6); filt('refund').click(); act('refund-open').click(); type('shpRefNote', 'อ้างอิง TEST-REF-002'); await wait(); await shot('webshop-14-refund-form.png');
+  act('refund').click(); await wait(); await shot('webshop-15-refund-confirm.png');
+  await clickOk(); await wait(); filt('all').click(); await wait(); await shot('webshop-16-refund-history.png');
   ok('ถ่ายภาพครบ', true);
 `);
   const r = await runCdpPage({ root, file: 'desk.html', mock: mockFor({ role: 'owner' }), tests: SHOTS, width: 1440, height: 900, coarse: false, shotDir: process.env.WS_SHOTS });

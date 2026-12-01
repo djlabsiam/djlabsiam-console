@@ -8633,9 +8633,9 @@ function waReset() {
 })();
 
 // ===========================================================================
-// ร้านออนไลน์ (#webshop · migration 086 + 088) — ออเดอร์เว็บ · สินค้าบนเว็บ · ค่าส่ง · ตั้งค่า
+// ร้านออนไลน์ (#webshop · migration 086 + 088 + 089) — ออเดอร์เว็บ · สินค้าบนเว็บ · ค่าส่ง · ตั้งค่า
 //   สิทธิ์จริงอยู่ที่ฐาน (ฟังก์ชัน web_order_* / web_shop_*_set ตรวจเอง) หน้าจอแค่ซ่อน/ล็อกให้ตรงกัน
-//   ทุกทีมงานอ่านออเดอร์ได้ + ออกบิล/ส่ง/ปิดงาน · ยืนยันรับเงิน/ยกเลิก/ลงบิลแทน/สินค้า/ตั้งค่า = เจ้าของ+ผู้ดูแล · บัญชีรับเงินและการเปิดสวิตช์ = เจ้าของ
+//   ทุกทีมงานอ่านออเดอร์ได้ + ออกบิล/ส่ง/ปิดงาน · ยืนยันรับเงิน/ยกเลิก/ลงบิลแทน/บันทึกคืนเงิน/สินค้า/ตั้งค่า (รวมเปิด-ปิดสวิตช์ร้าน) = เจ้าของ+ผู้ดูแล · บัญชีรับเงิน = เจ้าของ
 //   ชื่อ/เบอร์/ที่อยู่/หมายเหตุมาจากคนทั่วไปที่ไม่ล็อกอิน = ไม่น่าไว้ใจ → escapeHtml ทุกจุด · ห้าม console.log ข้อมูลผู้ซื้อ
 // ===========================================================================
 const SHP_ST = {
@@ -8646,7 +8646,7 @@ const SHP_PAY = { qr: 'โอนเข้าบัญชีร้าน', beam: 
 const SHP_SALE_PAY = { qr: 'โอน', beam: 'ผ่อน Beam' };       // ค่าวิธีชำระในบิล (web_order_ship ใช้ค่าเดียวกัน)
 const SHP_KIND = {
   create: 'สร้างออเดอร์', confirm_payment: 'ทีมงานยืนยันรับเงิน', beam_paid: 'Beam แจ้งจ่าย', beam_extra: 'Beam แจ้งจ่ายซ้ำ/เพิ่ม',
-  cancel: 'ยกเลิก', ship: 'ออกบิล + ส่ง', complete: 'ลูกค้าได้ของแล้ว', bill_voided: 'บิลถูกยกเลิก', bill_replaced: 'ลงบิลแทน', expire: 'หมดเวลา',
+  cancel: 'ยกเลิก', ship: 'ออกบิล + ส่ง', complete: 'ลูกค้าได้ของแล้ว', bill_voided: 'บิลถูกยกเลิก', bill_replaced: 'ลงบิลแทน', expire: 'หมดเวลา', refund: 'บันทึกคืนเงิน',
 };
 const SHP_REASON = {
   forbidden: 'ฐานข้อมูลไม่อนุญาต (สิทธิ์ของบัญชีนี้ไม่พอ)', not_found: 'ไม่พบออเดอร์/สินค้านี้แล้ว', already_paid: 'ออเดอร์นี้บันทึกว่าจ่ายแล้ว ไม่มีอะไรเปลี่ยน',
@@ -8664,9 +8664,10 @@ const SHP_QR_BUCKET = 'web-shop-qr';
 const SHP_ITEM_COLS = 'product_id, enabled, ship_kg, ship_cm, combinable, keep_qty';
 const SHP_RATE_COLS = 'max_kg, max_cm, bkk, upc';
 const SHP_ZONE = { bkk: 'กรุงเทพฯ และปริมณฑล', upc: 'ต่างจังหวัด' };
+const SHP_DUE_COLS = 'order_id, paid_amount, refunded_before';
 
 function shpBlank() {
-  return { tab: 'orders', filter: 'open', q: '', orders: [], extra: {}, loaded: false, missing: false, det: null,
+  return { tab: 'orders', filter: 'open', q: '', orders: [], extra: {}, due: {}, dueErr: '', refunded: {}, loaded: false, missing: false, det: null,
     items: null, iq: '', iall: false, edit: {}, set: null, setBusy: false, ship: null, shipBusy: false };
 }
 let shp = shpBlank();
@@ -8678,7 +8679,9 @@ const shpMissing = e => !!e && (e.code === '42P01' || e.code === 'PGRST205' || e
 const shpBaht = n => formatMoney(n) + ' บาท';
 function shpWhen(iso) { return iso ? new Date(iso).toLocaleString('th-TH', { timeZone: 'Asia/Bangkok', day: 'numeric', month: 'short', year: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false }) : '—'; }
 const shpEff = o => o.status === 'pending' && Date.parse(o.expires_at) <= Date.now() ? 'expired' : o.status;
-const shpRefundDue = o => o.status === 'cancelled' && !!o.paid_at;
+// "ต้องคืนเงิน" = ฐานบอกเท่านั้น (view web_order_refund_due · 089) ห้ามคำนวณเองจาก paid_at
+const shpRefundDue = o => !!shp.due[o.id];
+const shpRefunded = o => o.status === 'cancelled' && !!shp.refunded[o.id] && !shp.due[o.id] && !shp.dueErr;
 const shpBadge = o => { const s = SHP_ST[shpEff(o)] || [o.status, '']; return '<span class="st ' + s[1] + '">' + escapeHtml(s[0]) + '</span>'; };
 const shpName = o => o.pii_purged_at ? 'ลบข้อมูลผู้ซื้อแล้ว' : (o.buyer_name || '—');
 function shpAmount(raw) {              // "1,234.50" → 1234.5 · ผิดรูป/ว่าง → null
@@ -8690,6 +8693,15 @@ function shpReasonText(r, data) {
   if (r === 'too_big_to_combine' && data) t = 'ใส่รวมกล่องไม่ได้ — ต้องกรอกน้ำหนักและขนาด และไม่เกิน ' + Number(data.combo_max_kg) + ' กก. / ' + Number(data.combo_max_cm) + ' ซม. (แก้ขนาด หรือเอาติ๊ก "ใส่รวมกล่องได้" ออก)';
   if (data && data.product_id) { const p = products.find(x => x.id === data.product_id); if (p) t += ' — ' + p.name; }
   return t;
+}
+// reason ของ web_order_refund (089) — ความหมายต่างจากฟังก์ชันอื่น (เช่น bad_amount)
+function shpRefundReason(d) {
+  if (d.reason === 'note_required') return 'ต้องใส่หมายเหตุ (เลขอ้างอิงการโอน) ไม่เกิน 300 ตัวอักษร';
+  if (d.reason === 'bad_amount') return 'ยอดคืนต้องมากกว่า 0 ทศนิยมไม่เกิน 2 ตำแหน่ง' + (d.max === undefined ? '' : ' และไม่เกินยอดที่รับไว้ ' + shpBaht(d.max));
+  if (d.reason === 'bad_status') return 'บันทึกคืนได้เฉพาะออเดอร์ที่ยกเลิกแล้ว (ตอนนี้: ' + (SHP_ST[d.status] ? SHP_ST[d.status][0] : d.status) + ')';
+  if (d.reason === 'nothing_to_refund') return 'ออเดอร์นี้ไม่มีเงินเข้า ไม่มีอะไรให้บันทึกคืน';
+  if (d.reason === 'already_refunded') return 'เงินก้อนนี้บันทึกว่าคืนแล้ว (' + shpBaht(d.amount) + ' เมื่อ ' + shpWhen(d.refunded_at) + ') — ไม่ได้บันทึกซ้ำ โหลดข้อมูลใหม่ให้แล้ว';
+  return shpReasonText(d.reason, d);
 }
 
 // ── จำนวนที่ออเดอร์เว็บกันไว้ (สูตรเดียวกับ web_shop_reserved: pending ที่ยังไม่หมดเวลา · paid · review) ──
@@ -8709,9 +8721,11 @@ async function shpLoad() {
   const tok = shpTok, uid = currentUserId, req = ++shpListReq, btn = shpEl('shpRefresh');
   btn.disabled = true; btn.textContent = 'กำลังโหลด…';
   try {
-    const [o, ev] = await Promise.all([
+    const [o, ev, due, ref] = await Promise.all([
       db.from('web_orders').select(SHP_ORDER_COLS).order('created_at', { ascending: false }).limit(500),
       db.from('web_order_events').select('order_id').eq('kind', 'beam_extra'),
+      db.from('web_order_refund_due').select(SHP_DUE_COLS),
+      db.from('web_order_refunds').select('order_id').order('id', { ascending: false }).limit(1000),
     ]);
     if (shpStale(tok, uid) || req !== shpListReq) return;
     if (o.error) {
@@ -8721,10 +8735,22 @@ async function shpLoad() {
       showFatalError('โหลดออเดอร์เว็บไม่สำเร็จ: ' + o.error.message);
       return;
     }
-    shp.missing = false; shp.loaded = true; shp.orders = o.data || [];
+    let list = o.data || [], dueErr = due.error ? due.error.message : '';
+    // ออเดอร์ที่ต้องคืนเงินแต่เก่ากว่ารายการล่าสุดที่ดึงมา ต้องยังเห็นและกดได้
+    const have = new Set(list.map(x => x.id)), old = (due.data || []).map(r => r.order_id).filter(id => !have.has(id));
+    if (old.length) {
+      const more = await db.from('web_orders').select(SHP_ORDER_COLS).in('id', old);
+      if (shpStale(tok, uid) || req !== shpListReq) return;
+      if (more.error) dueErr = more.error.message; else list = list.concat(more.data || []);
+    }
+    if (dueErr) console.error('[Shop refund due]', 'error');
+    shp.missing = false; shp.loaded = true; shp.orders = list; shp.dueErr = dueErr;
     shp.extra = {}; (ev.data || []).forEach(e => { shp.extra[e.order_id] = true; });
-    shpEl('shpAlert').innerHTML = ev.error ? '<div class="alert alert-warn">โหลดรายการ Beam จ่ายซ้ำไม่สำเร็จ — เปิดดูประวัติรายออเดอร์</div>' : '';
-    shpEl('shpStamp').textContent = 'อัปเดตล่าสุด ' + new Date().toLocaleTimeString('th-TH', { hour12: false, timeZone: 'Asia/Bangkok' }) + ' · ' + shp.orders.length + ' ออเดอร์' + (shp.orders.length >= 500 ? ' (แสดง 500 ล่าสุด)' : '');
+    shp.due = {}; (due.data || []).forEach(r => { shp.due[r.order_id] = r; });
+    shp.refunded = {}; (ref.data || []).forEach(r => { shp.refunded[r.order_id] = true; });
+    shpEl('shpAlert').innerHTML = (ev.error ? '<div class="alert alert-warn">โหลดรายการ Beam จ่ายซ้ำไม่สำเร็จ — เปิดดูประวัติรายออเดอร์</div>' : '') +
+      (ref.error ? '<div class="alert alert-warn">โหลดประวัติคืนเงินไม่สำเร็จ — ป้าย "คืนเงินแล้ว" อาจไม่ขึ้น เปิดดูรายออเดอร์</div>' : '');
+    shpEl('shpStamp').textContent = 'อัปเดตล่าสุด ' + new Date().toLocaleTimeString('th-TH', { hour12: false, timeZone: 'Asia/Bangkok' }) + ' · ' + shp.orders.length + ' ออเดอร์' + ((o.data || []).length >= 500 ? ' (แสดง 500 ล่าสุด)' : '');
     webResv = shpReservedMap(shp.orders);
     shpRender();
   } catch (e) {
@@ -8755,12 +8781,13 @@ function shpRender() {
 function shpRenderOrders() {
   const refunds = shp.orders.filter(shpRefundDue), extras = shp.orders.filter(o => shp.extra[o.id]);
   let flags = '';
-  if (refunds.length) flags += '<div class="alert alert-red wk-red">ต้องคืนเงิน ' + refunds.length + ' ออเดอร์ (ยกเลิกหลังเงินเข้าแล้ว) — ดูตัวกรอง "ต้องคืนเงิน" · ระบบยังไม่มีปุ่มบันทึกว่าคืนแล้ว</div>';
+  if (shp.dueErr) flags += '<div class="alert alert-red wk-red">โหลดรายการต้องคืนเงินไม่สำเร็จ — ยังไม่ทราบว่ามีออเดอร์ที่ต้องคืนเงินหรือไม่ กด "↻ รีเฟรช" (' + escapeHtml(shp.dueErr) + ')</div>';
+  if (refunds.length) flags += '<div class="alert alert-red wk-red">ต้องคืนเงิน ' + refunds.length + ' ออเดอร์ (ยกเลิกหลังเงินเข้าแล้ว) — ดูตัวกรอง "ต้องคืนเงิน"</div>';
   if (extras.length) flags += '<div class="alert alert-red wk-red">Beam แจ้งจ่ายซ้ำ/เพิ่ม ' + extras.length + ' ออเดอร์: ' + extras.map(o => escapeHtml(o.order_no)).join(', ') + ' — ตรวจยอดใน Beam ว่าลูกค้าถูกตัดเงินกี่ครั้ง</div>';
   shpEl('shpFlags').innerHTML = flags;
   shpEl('shpFilter').innerHTML = SHP_FILTERS.map(f => {
     const n = shp.orders.filter(o => shpMatch(o, f[0])).length;
-    return '<button type="button" class="btn btn-sm" data-f="' + f[0] + '" aria-pressed="' + (shp.filter === f[0]) + '">' + f[1] + ' ' + n + '</button>';
+    return '<button type="button" class="btn btn-sm" data-f="' + f[0] + '" aria-pressed="' + (shp.filter === f[0]) + '">' + f[1] + ' ' + (f[0] === 'refund' && shp.dueErr ? '?' : n) + '</button>';
   }).join('');
   const q = shp.q.trim().toLowerCase();
   const rows = shp.orders.filter(o => shpMatch(o, shp.filter))
@@ -8772,9 +8799,9 @@ function shpRenderOrders() {
     '<td>' + escapeHtml(shpName(o)) + '</td>' +
     '<td class="col-ph">' + (o.delivery === 'ship' ? 'จัดส่ง' : 'รับที่ร้าน') + ' · ' + escapeHtml(SHP_PAY[o.pay_method] || o.pay_method) + '</td>' +
     '<td class="num">' + formatMoney(o.total) + '</td>' +
-    '<td>' + shpBadge(o) + (shpRefundDue(o) ? ' <span class="st st-bad">ต้องคืนเงิน</span>' : '') + (o.void_sale_id ? ' <span class="st st-bad">บิลถูกยกเลิก</span>' : '') +
+    '<td>' + shpBadge(o) + (shpRefundDue(o) ? ' <span class="st st-bad">ต้องคืนเงิน</span>' : shpRefunded(o) ? ' <span class="st st-ok">คืนเงินแล้ว</span>' : '') + (o.void_sale_id ? ' <span class="st st-bad">บิลถูกยกเลิก</span>' : '') +
       (shp.extra[o.id] ? ' <span class="st st-bad">Beam จ่ายซ้ำ</span>' : '') + '</td></tr>').join('')
-    : '<tr><td colspan="6"><div class="empty">' + (shp.loaded ? 'ไม่มีออเดอร์ในตัวกรองนี้' : shp.missing ? 'ยังใช้ไม่ได้' : 'กำลังโหลด…') + '</div></td></tr>';
+    : '<tr><td colspan="6"><div class="empty">' + (shp.filter === 'refund' && shp.dueErr ? '<span class="wk-red">โหลดรายการต้องคืนเงินไม่สำเร็จ</span>' : shp.loaded ? 'ไม่มีออเดอร์ในตัวกรองนี้' : shp.missing ? 'ยังใช้ไม่ได้' : 'กำลังโหลด…') + '</div></td></tr>';
 }
 
 // ── กล่องพัสดุของออเดอร์ (ฐานคิดไว้ตอนสั่ง · web_orders.ship_boxes) ──
@@ -8811,7 +8838,7 @@ function shpFeeSplit(o) {
 function shpOpen(id) {
   const o = shp.orders.find(x => x.id === id);
   if (!o) { showToast('⚠️ ไม่พบออเดอร์นี้แล้ว กดรีเฟรช'); return; }
-  shp.det = { id, mode: null, picked: {}, tracking: '', reason: '', amount: '', note: '', loaded: false, busy: false, events: [], payments: [], sale: null, units: [], err: '' };
+  shp.det = { id, mode: null, picked: {}, tracking: '', reason: '', amount: '', note: '', ramount: '', rnote: '', loaded: false, busy: false, events: [], payments: [], refunds: [], due: null, sale: null, units: [], err: '' };
   openDetail('ออเดอร์ ' + o.order_no, '<div id="shpDet"><div class="empty">กำลังโหลด…</div></div>');
   shpDetLoad();
 }
@@ -8822,17 +8849,22 @@ async function shpDetLoad() {
   if (!o) return;
   try {
     const pids = (o.web_order_items || []).map(i => i.product_id);
-    const [ev, pay, sale, units] = await Promise.all([
+    const [ev, pay, sale, units, ref, due] = await Promise.all([
       db.from('web_order_events').select('id, at, kind, from_status, to_status, note, admins:admin_id(full_name)').eq('order_id', o.id).order('id', { ascending: true }),
       db.from('web_payment_events').select('id, provider, amount, matched, received_at, admins:admin_id(full_name)').eq('order_id', o.id).order('id', { ascending: true }),
       o.sale_id || o.void_sale_id ? db.from('sales').select('id, sale_no, total, status').eq('id', o.sale_id || o.void_sale_id).maybeSingle() : Promise.resolve({ data: null }),
       db.from('product_units').select('id, product_id, serial_no, status').in('product_id', pids),
+      db.from('web_order_refunds').select('id, amount, note, refunded_at, admins:admin_id(full_name)').eq('order_id', o.id).order('id', { ascending: true }),
+      db.from('web_order_refund_due').select(SHP_DUE_COLS).eq('order_id', o.id).maybeSingle(),
     ]);
     if (shpStale(tok, uid) || !shpDetAlive(d)) return;
-    const bad = [ev, pay, sale, units].find(r => r.error);
+    const bad = [ev, pay, sale, units, ref, due].find(r => r.error);
     d.err = bad ? 'โหลดรายละเอียดไม่ครบ: ' + bad.error.message : '';
     d.events = ev.data || []; d.payments = pay.data || []; d.sale = sale.data || null;
+    d.refunds = ref.data || []; d.due = due.data || null;
+    d.payOk = !pay.error; d.refundsOk = !ref.error; d.dueOk = !due.error;
     d.units = units.data || []; d.unitsOk = !units.error; d.loaded = true;
+    if (d.mode === 'refund' && !d.due) d.mode = null;
     shpDetRender();
   } catch (e) {
     console.error('[Shop detail]', 'network');
@@ -8849,9 +8881,11 @@ function shpDetRender() {
   if (!o) { shpEl('shpDet').innerHTML = '<div class="alert alert-warn">ไม่พบออเดอร์นี้ในรายการแล้ว — กดรีเฟรช</div>'; return; }
   const mgr = isManager(), eff = shpEff(o), paid = o.paid_amount !== null && o.paid_amount !== undefined;
   const diff = paid && Number(o.paid_amount) !== Number(o.total);
-  let h = '<div>' + shpBadge(o) + (o.is_test ? ' <span class="st st-warn">ออเดอร์ทดสอบ</span>' : '') + '</div>';
+  const refunded = o.status === 'cancelled' && d.dueOk && !d.due && d.refunds.length > 0;
+  let h = '<div>' + shpBadge(o) + (refunded ? ' <span class="st st-ok">คืนเงินแล้ว</span>' : '') + (o.is_test ? ' <span class="st st-warn">ออเดอร์ทดสอบ</span>' : '') + '</div>';
   if (d.err) h += '<div class="alert alert-red wk-red">' + escapeHtml(d.err) + '</div>';
-  if (shpRefundDue(o)) h += '<div class="alert alert-red wk-red">ต้องคืนเงินลูกค้า ' + shpBaht(o.paid_amount || 0) + ' — ออเดอร์ถูกยกเลิกหลังเงินเข้าแล้ว</div>';
+  if (d.due) h += '<div class="alert alert-red wk-red">ต้องคืนเงินลูกค้า ' + shpBaht(d.due.paid_amount) + ' — ออเดอร์ถูกยกเลิกหลังเงินเข้าแล้ว</div>';
+  else if (o.status === 'cancelled' && !d.dueOk) h += '<div class="alert alert-red wk-red">ตรวจสอบไม่ได้ว่าออเดอร์นี้ต้องคืนเงินหรือไม่ — กด "↻ รีเฟรช"</div>';
   if (shp.extra[o.id] || d.events.some(e => e.kind === 'beam_extra')) h += '<div class="alert alert-red wk-red">Beam แจ้งจ่ายซ้ำ/เพิ่ม — ตรวจใน Beam ว่าลูกค้าถูกตัดเงินกี่ครั้ง</div>';
   if (o.void_sale_id) h += '<div class="alert alert-red wk-red">บิล ' + escapeHtml(d.sale ? d.sale.sale_no : '') + ' ของออเดอร์นี้ถูกยกเลิก — ' + (mgr ? 'กด "ลงบิลแทน" หรือยกเลิกออเดอร์ (คืนเงิน)' : 'แจ้งเจ้าของ/ผู้ดูแลให้ลงบิลแทน หรือยกเลิกออเดอร์') + '</div>';
   if ((eff === 'paid' || eff === 'review') && !o.shipped_at) h += shpInsureAlert(o);      // ส่งไปแล้ว (บิลถูกยกเลิกภายหลัง) ไม่เตือนซ้ำด้านบน
@@ -8873,15 +8907,34 @@ function shpDetRender() {
     (o.web_order_items || []).map(i => '<tr><td>' + escapeHtml(i.name) + '<div class="sub">' + escapeHtml(i.sku) + ' · ชิ้นละ ' + formatMoney(i.unit_price) + '</div></td><td class="num">' + (+i.qty) + '</td><td class="num">' + formatMoney(i.line_total) + '</td></tr>').join('') + '</tbody></table>';
   h += shpBoxesHtml(o, eff);
   h += '<div id="shpActs">' + (d.loaded ? shpActionsHtml(o, d, mgr, eff) : '') + '</div>';
-  h += '<h3 class="wb-h">การแจ้งชำระ</h3>' + (d.payments.length ? '<ul class="shp-log">' + d.payments.map(p => '<li>' + shpWhen(p.received_at) + ' · ' + escapeHtml(SHP_PAY[p.provider] || p.provider) + ' · ' + shpBaht(p.amount) +
-    (p.matched ? ' · ยอดตรง' : ' · <span class="wk-red">ยอด/วิธีไม่ตรง</span>') + (p.admins ? ' · ' + escapeHtml(p.admins.full_name) : '') + '</li>').join('') + '</ul>' : '<div class="hint">ยังไม่มี</div>');
+  if (d.refunds.length || (d.loaded && !d.refundsOk)) h += '<h3 class="wb-h">ประวัติคืนเงิน</h3>' +
+    (d.refundsOk ? '<ul class="shp-log shp-refunds">' + d.refunds.map(shpRefundLine).join('') + '</ul>' : '<div class="alert alert-red wk-red">โหลดประวัติคืนเงินไม่สำเร็จ</div>');
+  h += '<h3 class="wb-h">การแจ้งชำระ</h3>' + (d.payments.length ? '<ul class="shp-log">' + d.payments.map(shpPayLine).join('') + '</ul>' : '<div class="hint">ยังไม่มี</div>');
   h += '<h3 class="wb-h">ประวัติ</h3>' + (d.events.length ? '<ul class="shp-log">' + d.events.map(e => '<li>' + shpWhen(e.at) + ' · <strong>' + escapeHtml(SHP_KIND[e.kind] || e.kind) + '</strong>' +
     (e.admins ? ' · ' + escapeHtml(e.admins.full_name) : '') + (e.note ? '<div class="sub shp-wrap">' + escapeHtml(e.note) + '</div>' : '') + '</li>').join('') + '</ul>' : '<div class="hint">ยังไม่มี</div>');
   shpEl('shpDet').innerHTML = h;
 }
 
+const shpPayLine = p => '<li>' + shpWhen(p.received_at) + ' · ' + escapeHtml(SHP_PAY[p.provider] || p.provider) + ' · ' + shpBaht(p.amount) +
+  (p.matched ? ' · ยอดตรง' : ' · <span class="wk-red">ยอด/วิธีไม่ตรง</span>') + (p.admins ? ' · ' + escapeHtml(p.admins.full_name) : '') + '</li>';
+const shpRefundLine = r => '<li>' + shpWhen(r.refunded_at) + ' · <strong>' + shpBaht(r.amount) + '</strong> · ' + escapeHtml(r.admins ? r.admins.full_name : 'ไม่ทราบผู้บันทึก') +
+  '<div class="sub shp-wrap">' + escapeHtml(r.note) + '</div></li>';
+// บันทึกคืนเงินได้เมื่อ: ฐานบอกว่าต้องคืน + เห็นรายการเงินเข้าและประวัติคืนครบ (ใช้เตือนก่อนโอน) + เจ้าของ/ผู้ดูแล
+const shpCanRefund = d => isManager() && !!d.due && !!d.payOk && !!d.refundsOk;
+function shpRefundHtml(d, mgr) {
+  const h = '<h3 class="wb-h">คืนเงิน</h3>';
+  if (!mgr) return h + '<div class="hint">บันทึกคืนเงินทำได้เฉพาะเจ้าของร้านหรือผู้ดูแล</div>';
+  if (!shpCanRefund(d)) return h + '<div class="alert alert-red wk-red">โหลดรายการเงินเข้า/ประวัติคืนเงินไม่ครบ ยังบันทึกคืนไม่ได้ — กด "↻ รีเฟรช"</div>';
+  if (d.mode !== 'refund') return h + '<button type="button" class="btn btn-primary" data-shp-act="refund-open">บันทึกคืนเงิน…</button>';
+  return h + '<div class="alert alert-red wk-red">โอนคืนลูกค้าเองในแอปธนาคาร / Beam แล้วบันทึกที่นี่ — ระบบไม่โอนเงินให้</div>' +
+    '<label class="field">ยอดที่คืน (บาท · ไม่เกิน ' + formatMoney(d.due.paid_amount) + ')<input class="input" id="shpRefAmt" inputmode="decimal" autocomplete="off" data-shp-in="ramount" value="' + escapeHtml(d.ramount) + '"></label>' +
+    '<label class="field">หมายเหตุ (บังคับ · ไม่เกิน 300 ตัวอักษร)<textarea class="input" id="shpRefNote" maxlength="300" rows="2" data-shp-in="rnote">' + escapeHtml(d.rnote) + '</textarea></label>' +
+    '<div class="wk-red">ใส่เลขอ้างอิงการโอน ไม่ใช่เลขบัญชีหรือชื่อลูกค้า</div>' +
+    '<div class="toolbar" style="margin-top:10px;"><button type="button" class="btn btn-primary" data-shp-act="refund">ตรวจแล้วบันทึกคืนเงิน…</button><button type="button" class="btn" data-shp-act="form-close">ปิดฟอร์ม</button></div>';
+}
+
 function shpActionsHtml(o, d, mgr, eff) {
-  let h = '';
+  let h = d.due ? shpRefundHtml(d, mgr) : '';
   const canPay = (o.status === 'pending' || o.status === 'expired' || (o.status === 'review' && !o.void_sale_id) || (o.status === 'cancelled' && !o.paid_at));
   const canCancel = ['pending', 'expired', 'review', 'paid'].includes(o.status);
   if (canPay && mgr) {
@@ -8972,10 +9025,10 @@ async function shpCall(fn, args, title, okText) {
     console.error('[Shop ' + fn + ']', error.code || 'error');
     showFatalError(title + 'ไม่สำเร็จ: ' + error.message + '\nตรวจสถานะออเดอร์ที่โหลดใหม่ก่อนกดซ้ำ');
   } else if (data && data.ok === false) {
-    showFatalError(title + 'ไม่สำเร็จ: ' + shpReasonText(data.reason, data));
+    showFatalError(title + 'ไม่สำเร็จ: ' + (fn === 'web_order_refund' ? shpRefundReason(data) : shpReasonText(data.reason, data)));
   } else {
     showToast('✅ ' + (typeof okText === 'function' ? okText(data) : okText));
-    if (shp.det === d) { d.mode = null; d.picked = {}; d.amount = ''; d.note = ''; d.tracking = ''; d.reason = ''; }
+    if (shp.det === d) { d.mode = null; d.picked = {}; d.amount = ''; d.note = ''; d.tracking = ''; d.reason = ''; d.ramount = ''; d.rnote = ''; }
   }
   await shpLoad();
   if (shp.det === d && shpDetAlive(d)) await shpDetLoad();
@@ -9006,6 +9059,30 @@ function shpAct(act) {
       '<div class="alert alert-red wk-red">ตรวจในแอปธนาคารแล้วว่าเงินเข้าจริง ย้อนกลับจากหน้านี้ไม่ได้</div>', 'ยืนยันรับเงิน',
       () => shpCall('web_order_confirm_payment', { p_order: o.id, p_amount: amt, p_note: d.note.trim() || null }, 'ยืนยันรับเงิน',
         r => r && r.status === 'paid' ? 'บันทึกว่าจ่ายแล้ว' : 'บันทึกยอดแล้ว — ออเดอร์อยู่ในสถานะ "ต้องตรวจ"'));
+    return;
+  }
+  if (act === 'refund-open') {
+    if (!shpCanRefund(d)) return;
+    d.mode = 'refund'; d.ramount = Number(d.due.paid_amount).toFixed(2); d.rnote = ''; shpDetRender();
+    focusField(shpEl('shpRefNote'));
+    return;
+  }
+  if (act === 'refund') {
+    if (!shpCanRefund(d) || d.mode !== 'refund') return;
+    const max = Number(d.due.paid_amount), amt = shpAmount(d.ramount), why = d.rnote.trim();
+    if (amt === null || amt <= 0 || amt > max) { showToast('⚠️ ยอดคืนต้องเป็นตัวเลขมากกว่า 0 ไม่เกิน ' + shpBaht(max) + ' (ทศนิยมไม่เกิน 2 ตำแหน่ง)'); focusField(shpEl('shpRefAmt')); return; }
+    if (!why || why.length > 300) { showToast('⚠️ ใส่หมายเหตุ (เลขอ้างอิงการโอน) ไม่เกิน 300 ตัวอักษร'); focusField(shpEl('shpRefNote')); return; }
+    // เคยคืนแล้ว หรือมีเงินเข้าหลายแถว = เสี่ยงโอนผิดก้อน ให้เห็นรายการก่อนกด
+    const again = Number(d.due.refunded_before) > 0 || d.payments.length > 1;
+    askConfirm('บันทึกคืนเงิน ' + o.order_no,
+      '<table class="data shp-compare"><tbody><tr><th>ยอดที่รับไว้ (ก้อนล่าสุด)</th><td class="num">' + shpBaht(max) + '</td></tr><tr><th>ยอดที่บันทึกว่าคืน</th><td class="num">' + shpBaht(amt) + '</td></tr></tbody></table>' +
+      '<dl class="kv"><dt>หมายเหตุ</dt><dd class="shp-wrap">' + escapeHtml(why) + '</dd></dl>' +
+      (amt < max ? '<div class="alert alert-red wk-red">คืนไม่เต็มยอด ขาด ' + shpBaht(Math.round((max - amt) * 100) / 100) + ' — บันทึกแล้วรายการนี้ปิด ไม่ขึ้นว่าต้องคืนส่วนที่เหลือ</div>' : '') +
+      (again ? '<div class="alert alert-red wk-red shp-refund-again">ตรวจยอดและรายการที่คืนไปแล้วก่อนโอน — วงเงินที่ใส่ได้คือเงินก้อนล่าสุด ถ้าโอนจริงมากกว่านั้นให้เขียนยอดจริงในหมายเหตุ</div>' +
+        '<strong>เงินเข้า ' + d.payments.length + ' รายการ</strong><ul class="shp-log">' + d.payments.map(shpPayLine).join('') + '</ul>' +
+        '<strong>บันทึกคืนไปแล้ว ' + d.refunds.length + ' รายการ</strong><ul class="shp-log">' + (d.refunds.map(shpRefundLine).join('') || '<li>ยังไม่มี</li>') + '</ul>' : '') +
+      '<div class="alert alert-red wk-red">เป็นการบันทึกเท่านั้น ระบบไม่โอนเงิน · บันทึกแล้วลบหรือแก้ไม่ได้</div>', 'บันทึกคืนเงิน',
+      () => shpCall('web_order_refund', { p_order: o.id, p_amount: amt, p_note: why }, 'บันทึกคืนเงิน', 'บันทึกคืนเงินแล้ว'));
     return;
   }
   if (act === 'cancel') {
@@ -9192,8 +9269,8 @@ function shpRenderSettings() {
   [['qr_on', 'qr_minutes', 'โอนเข้าบัญชีร้าน'], ['beam_on', 'beam_minutes', 'ผ่อน Beam']].forEach(([on, min, label]) => {
     if (s[min] === null) h += '<div class="alert ' + (s[on] ? 'alert-red wk-red' : 'alert-warn') + '">ยังไม่ได้ตั้งเวลาชำระของ "' + label + '" — ลูกค้าสั่งช่องนี้ไม่ได้จนกว่าจะตั้ง</div>';
   });
-  h += '<h3 class="wb-h">สวิตช์</h3>' + SHP_SWITCH.map(([k, label]) => '<label class="shp-check"><input type="checkbox" id="shpS_' + k + '"' + (s[k] ? ' checked' : '') + (!own && !s[k] ? ' disabled' : '') + '> ' + escapeHtml(label) + '</label>').join('') +
-    (own ? '' : '<div class="hint">ผู้ดูแลปิดสวิตช์ได้ แต่การเปิดเป็นสิทธิ์เจ้าของร้าน</div>');
+  h += '<h3 class="wb-h">สวิตช์</h3>' + SHP_SWITCH.map(([k, label]) => '<label class="shp-check"><input type="checkbox" id="shpS_' + k + '"' + (s[k] ? ' checked' : '') + '> ' + escapeHtml(label) + '</label>').join('') +
+    (own ? '' : '<div class="hint">ผู้ดูแลเปิดและปิดสวิตช์ได้ · บัญชีรับเงินและรูป QR แก้ได้เฉพาะเจ้าของร้าน</div>');
   h += '<h3 class="wb-h">โอนเข้าบัญชีร้าน' + (own ? '' : ' (แก้ได้เฉพาะเจ้าของร้าน)') + '</h3><div class="hint">แสดงให้ลูกค้าเห็นบนหน้าออเดอร์หลังสั่งซื้อ ตรวจทุกตัวอักษรก่อนบันทึก</div><div class="shp-grid">' +
     SHP_BANK.map(([k, label, max]) => '<label class="field">' + escapeHtml(label) + '<input class="input" id="shpS_' + k + '" maxlength="' + max + '" autocomplete="off" value="' + escapeHtml(s[k] || '') + '"' + dis + '></label>').join('') + '</div>';
   h += '<label class="shp-check"><input type="checkbox" id="shpS_qrimg"' + (s.qr_mode === 'image' ? ' checked' : '') + dis + '> แสดงรูป QR บนหน้าออเดอร์ด้วย (ไม่บังคับ)</label>' +

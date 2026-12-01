@@ -1,5 +1,5 @@
 /**
- * ฐานปลอมของร้านออนไลน์ (migration 086 + 088) สำหรับ desk-webshop.mjs — จำลองสิทธิ์และกติกาของฟังก์ชันเท่าที่หน้าจอพึ่ง
+ * ฐานปลอมของร้านออนไลน์ (migration 086 + 088 + 089) สำหรับ desk-webshop.mjs — จำลองสิทธิ์และกติกาของฟังก์ชันเท่าที่หน้าจอพึ่ง
  * เลือกคอลัมน์ที่ไม่มีจริง (เช่น parcel_size ที่ 088 ลบแล้ว) = error 42703 เหมือนฐานจริง
  * ข้อมูลทั้งหมดเป็นข้อมูลสมมติ (ชื่อ/เบอร์/บัญชีไม่ใช่ของจริง)
  *   cfg = { role: 'owner'|'admin'|'staff', xss: true|false, no086: true|false }
@@ -65,6 +65,7 @@ const FAKE = {
     { id: 2, order_id: 'o4', at: iso(-20), kind: 'beam_extra', note: 'แจ้งจ่ายเพิ่ม' + X('note'), admins: null },
   ],
   web_payment_events: [{ id: 1, order_id: 'o5', provider: 'qr', amount: 10, matched: false, received_at: iso(-30), admins: { full_name: 'ผู้ดูแลสมมติ' + X('admin') } }],
+  web_order_refunds: [],
   sales: [{ id: 's7', sale_no: 'S000007', total: 3000, status: 'completed' }, { id: 's8', sale_no: 'S000008', total: 89900, status: 'void' }],
   web_shop_items: [
     { product_id: 'p-cab', enabled: true, ship_kg: 0.3, ship_cm: 30, combinable: true, keep_qty: 1 },
@@ -81,10 +82,20 @@ const FAKE = {
     { ref_id: 's7', kind: 'sale', source: 'ขายหน้าร้าน', detail: 'S000007', payment_method: 'ผ่อน Beam', amount: 3000, occurred_at: iso(-18) },
   ],
 };
+// ออเดอร์ที่มีเงินเข้าทุกใบต้องมีแถวเงินเข้า (view ของ 089 พึ่งตารางนี้)
+FAKE.web_orders.filter(o => o.paid_at && o.id !== 'o5').forEach((o, i) => FAKE.web_payment_events.push({ id: i + 2, order_id: o.id, provider: o.pay_method, amount: o.paid_amount, matched: true, received_at: o.paid_at, admins: null }));
+// view web_order_refund_due (089): ยกเลิก · มีเงินเข้า · เงินก้อนล่าสุดยังไม่มีรายการคืน
+const lastPay = id => Math.max(0, ...FAKE.web_payment_events.filter(e => e.order_id === id).map(e => e.id));
+const refundsOf = id => FAKE.web_order_refunds.filter(r => r.order_id === id);
+Object.defineProperty(FAKE, 'web_order_refund_due', { get: () => FAKE.web_orders
+  .filter(o => o.status === 'cancelled' && o.paid_amount > 0 && lastPay(o.id) && !refundsOf(o.id).some(r => r.upto_payment_id >= lastPay(o.id)))
+  .map(o => ({ order_id: o.id, order_no: o.order_no, paid_amount: o.paid_amount, cancelled_at: o.cancelled_at, cancel_reason: o.cancel_reason, refunded_before: refundsOf(o.id).length })) });
 const FILES = {};                       // ถัง web-shop-qr
 const clone = o => o === undefined ? o : JSON.parse(JSON.stringify(o));
 const NO086 = { data: null, error: { code: '42P01', message: 'relation "web_orders" does not exist' } };
-const SCHEMA = {                        // คอลัมน์จริงหลัง 088
+const SCHEMA = {                        // คอลัมน์จริงหลัง 089
+  web_order_refunds: 'id order_id upto_payment_id amount note admin_id refunded_at',
+  web_order_refund_due: 'order_id order_no paid_amount cancelled_at cancel_reason refunded_before',
   web_shop_items: 'product_id enabled keep_qty ship_kg ship_cm combinable updated_by updated_at',
   web_ship_rates: 'max_kg max_cm bkk upc',
   web_order_items: 'order_id product_id sku name qty unit_price line_total',
@@ -93,7 +104,7 @@ const SCHEMA = {                        // คอลัมน์จริงห�
 function badColumn(table, cols) {
   if (!SCHEMA[table] || cols === '*') return null;
   const nested = [];
-  const top = cols.replace(/(\\w+)\\(([^)]*)\\)/g, (m, t, c) => { nested.push([t, c]); return ''; });
+  const top = cols.replace(/(?:\\w+:)?(\\w+)\\(([^)]*)\\)/g, (m, t, c) => { if (SCHEMA[t]) nested.push([t, c]); return ''; });
   for (const [t, list] of [[table, top], ...nested]) for (const c of list.split(',').map(x => x.trim()).filter(x => x && x !== '*')) if (!SCHEMA[t].split(' ').includes(c)) return t + '.' + c;
   return null;
 }
@@ -109,8 +120,10 @@ function builder(table) {
     const bad = badColumn(table, q._cols);
     if (bad) return { data: null, error: { code: '42703', message: 'column ' + bad + ' does not exist' } };
     if (MODE.fail[table]) return { data: null, error: { message: MODE.fail[table] } };
+    if (MODE.failIn === table && Object.keys(q._in).length) return { data: null, error: { message: 'โหลดเพิ่มไม่ได้' } };
     if (q._write) { CALLS.push({ op: 'write', table, how: q._write }); return { data: null, error: { code: '42501', message: 'permission denied' } }; }
     let out = snap;
+    if (table === 'web_orders' && MODE.orderCap && !Object.keys(q._in).length) out = out.slice(0, MODE.orderCap);   // จำลอง limit ของรายการล่าสุด
     if (/^web_/.test(table) && role === null) out = [];
     if (table === 'web_orders') out = out.map(o => { if (q._cols === '*') return o; const c = Object.assign({}, o); ['token_hash', 'client_key'].forEach(k => { if (!new RegExp('\\\\b' + k + '\\\\b').test(q._cols)) delete c[k]; }); return c; });
     return single ? { data: out[0] || null, error: null } : { data: out, error: null, count: out.length };
@@ -155,6 +168,21 @@ async function rpcImpl(name, args) {
     const o = find(a.p_order); if (!['pending', 'expired', 'review', 'paid'].includes(o.status)) return no('bad_status');
     const due = !!o.paid_at; o.status = 'cancelled'; o.cancel_reason = a.p_reason; o.cancelled_at = new Date().toISOString(); ev(o, 'cancel', a.p_reason);
     return yes({ status: 'cancelled', refund_due: due });
+  }
+  if (name === 'web_order_refund') {
+    if (!mgr) return no('forbidden');
+    const note = String(a.p_note || '').trim();
+    if (!note || note.length > 300) return no('note_required');
+    if (!(a.p_amount > 0) || Math.round(a.p_amount * 100) / 100 !== a.p_amount) return no('bad_amount');
+    const o = find(a.p_order); if (!o) return no('not_found');
+    if (o.status !== 'cancelled') return no('bad_status', { status: o.status });
+    const pay = lastPay(o.id); if (!pay || !(o.paid_amount > 0)) return no('nothing_to_refund');
+    const old = refundsOf(o.id).filter(r => r.upto_payment_id >= pay).pop();
+    if (old) return no('already_refunded', { refund_id: old.id, amount: old.amount, refunded_at: old.refunded_at });
+    if (a.p_amount > o.paid_amount) return no('bad_amount', { max: o.paid_amount });
+    const r = { id: ++evSeq, order_id: o.id, upto_payment_id: pay, amount: a.p_amount, note, admin_id: 'u1', refunded_at: new Date().toISOString(), admins: { full_name: 'คนทดสอบ' } };
+    FAKE.web_order_refunds.push(r); ev(o, 'refund', 'คืนเงิน ' + a.p_amount + ' บาท · ' + note);
+    return yes({ refund_id: r.id });
   }
   if (name === 'web_order_ship') {
     const o = find(a.p_order); if (o.status !== 'paid' || o.sale_id) return no('bad_status');
@@ -203,7 +231,6 @@ async function rpcImpl(name, args) {
       'bank_name', 'bank_account_no', 'bank_account_name', 'qr_mode', 'promptpay_id', 'qr_image_path'];
     const bank = ['bank_name', 'bank_account_no', 'bank_account_name', 'qr_mode', 'promptpay_id', 'qr_image_path'], s = FAKE.web_shop_settings[0];
     for (const k of Object.keys(a.p)) { if (!keys.includes(k)) return no('unknown_key', { key: k }); if (bank.includes(k) && role !== 'owner') return no('owner_only', { key: k }); }
-    if (role !== 'owner' && ['shop_open', 'qr_on', 'beam_on'].some(k => a.p[k] === true && !s[k])) return no('owner_only', { key: 'switch_on' });
     const next = Object.assign({}, s, a.p);
     if (next.qr_mode === 'image' && !FILES[next.qr_image_path]) return no('qr_image_missing');
     if (!covers(FAKE.web_ship_rates, next)) return no('combo_not_covered');
