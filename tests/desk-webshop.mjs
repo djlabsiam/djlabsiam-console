@@ -1,5 +1,5 @@
 /**
- * เทสต์หมวด "ร้านออนไลน์" ของ desk.html (migration 086 + 088 + 089) — รัน: node tests/desk-webshop.mjs
+ * เทสต์หมวด "ร้านออนไลน์" ของ desk.html (migration 086 + 088 + 089 + 090) — รัน: node tests/desk-webshop.mjs
  *
  * ไฟล์จริงทุกบรรทัด สลับเฉพาะแท็ก Supabase เป็นฐานปลอม (lib/webshop-mock.mjs · ข้อมูลสมมติทั้งหมด · ไม่แตะฐานจริง)
  *   WS_ROOT=<โฟลเดอร์ที่มี desk.html อีกฉบับ>   ใช้ทำ mutation
@@ -83,26 +83,24 @@ const T_LIST = page(`
   ok('ข้อความอันตรายแสดงเป็นตัวหนังสือ', /<img id="xss_name7"/.test(det()) && /<img id="xss_addr7"/.test(det()) && /<img id="xss_track"/.test(det()));
   ok('XSS จังหวัด/ชื่อและ SKU ในกล่องพัสดุเป็นตัวหนังสือ', /<img id="xss_prov7"/.test(det()) && /<img id="xss_boxitem"/.test(det()) && /<img id="xss_boxsku"/.test(det()));
 
-  // กล่องพัสดุ + ประกัน (088)
+  // กล่องพัสดุ (090)
   const boxes = () => Array.from($('shpDet').querySelectorAll('.shp-box'));
-  const top = () => $('shpDet').querySelector('.shp-insure-top');
   await pick(3);
-  ok('แพ็กของ: 3 กล่อง บอกจังหวัดและโซน', /แพ็กของ 3 กล่อง/.test(det()) && /ส่งจังหวัดเชียงใหม่/.test(det()) && /โซนค่าส่งต่างจังหวัด/.test(det()) && boxes().length === 3, det());
-  ok('ต่อกล่อง: ของข้างใน น้ำหนัก ขนาด แถวอัตรา ค่าส่ง', /กล่องที่ 1 จาก 3/.test(boxes()[0].textContent) && /CDJ-3000.* × 1/.test(boxes()[0].textContent) && /น้ำหนัก 8 กก\\. · ขนาด 110 ซม\\. · คิดแถวไม่เกิน 13 กก\\. \\/ 120 ซม\\. · ค่าส่ง 180\\.00/.test(boxes()[0].textContent), boxes()[0] && boxes()[0].textContent);
-  const ins0 = boxes()[0].querySelector('.shp-insure');
-  ok('กล่องที่ต้องซื้อประกัน: แดงตัวหนา มีกรอบ วงเงิน = มูลค่าของในกล่อง', redBold(ins0) && parseInt(getComputedStyle(ins0).borderTopWidth, 10) >= 2 && /ต้องซื้อประกันกับ KEX วงเงิน 89,900\\.00 บาท \\(ค่าประกันที่คิดจากลูกค้า 180\\.00 บาท\\)/.test(ins0.textContent), ins0 && ins0.textContent);
-  ok('กล่องประกัน 0: บอกว่าไม่ต้องซื้อ ไม่มีกรอบเตือน', /ไม่ต้องซื้อประกัน · มูลค่าของในกล่อง 1,500\\.00/.test(boxes()[2].textContent) && !boxes()[2].querySelector('.shp-insure'));
-  ok('สรุปเตือนด้านบน (จ่ายแล้วรอส่ง): เฉพาะกล่องที่ต้องซื้อ', redBold(top()) && /ต้องซื้อประกันกับ KEX: กล่องที่ 1 วงเงิน 89,900\\.00 บาท · กล่องที่ 2 วงเงิน 89,900\\.00 บาท$/.test(top().textContent), top() && top().textContent);
-  ok('ค่าจัดส่งแยกให้เห็นค่าส่ง + ประกัน', /760\\.00 บาท \\(ค่าส่ง 400\\.00 \\+ ประกัน 360\\.00\\)/.test(det()), det());
+  ok('แพ็กของ: นับเฉพาะกล่องจริง (สายที่ไปกับกล่องอื่นไม่นับ) บอกจังหวัด', /แพ็กของ 2 กล่อง/.test(det()) && /ส่งจังหวัดเชียงใหม่/.test(det()) && boxes().length === 3, det());
+  ok('ไม่มีโซน น้ำหนัก ขนาด ประกัน หรือ KEX อีกแล้ว', !/โซน|น้ำหนัก|ขนาด|ประกัน|KEX/.test(det()), det());
+  ok('ชิ้นเดี่ยว: ของข้างใน + ค่าส่งของกล่อง', /กล่องที่ 1 จาก 2 · ชิ้นเดี่ยว/.test(boxes()[0].textContent) && /CDJ-3000.* × 1/.test(boxes()[0].textContent) && /ค่าส่ง 380\\.00 บาท/.test(boxes()[0].textContent) && /กล่องที่ 2 จาก 2/.test(boxes()[1].textContent), boxes()[0].textContent);
+  ok('สายที่ไปกับของอื่น: บอกให้ใส่ไปกับกล่องอื่น ไม่คิดค่าส่งเพิ่ม', /สาย \\/ แฟลชไดร์ฟ — ใส่ไปกับกล่องอื่น/.test(boxes()[2].textContent) && /ไม่คิดค่าส่งเพิ่ม/.test(boxes()[2].textContent) && !/กล่องที่/.test(boxes()[2].textContent), boxes()[2].textContent);
+  ok('ค่าจัดส่งเป็นยอดเดียว', /ค่าจัดส่ง760\\.00 บาทยอดออเดอร์/.test(det()), det());
   await pick(1);
-  ok('กล่องรวม: บอกว่าเป็นกล่องรวม ไม่โชว์ขนาดรายกล่อง', /กล่องที่ 1 จาก 1 · กล่องรวม/.test(boxes()[0].textContent) && !/ขนาด \\d/.test(boxes()[0].textContent));
-  ok('รอชำระ: บอกในกล่อง แต่ยังไม่ขึ้นสรุปเตือนด้านบน', !!boxes()[0].querySelector('.shp-insure') && !top());
-  await pick(4); ok('รับที่ร้าน: ไม่มีส่วนแพ็กของ/ประกัน', !/แพ็กของ/.test(det()) && boxes().length === 0 && !top() && !/ประกัน/.test(det()));
-  await pick(6); ok('ยกเลิกแล้ว: ไม่สั่งให้ซื้อประกัน', boxes().length === 1 && !boxes()[0].querySelector('.shp-insure') && /ออเดอร์นี้ไม่ต้องส่ง/.test(boxes()[0].textContent) && !top());
-  await pick(2); ok('หมดเวลาชำระ: ไม่สั่งให้ซื้อประกัน', !boxes()[0].querySelector('.shp-insure') && /ออเดอร์นี้ไม่ต้องส่ง/.test(boxes()[0].textContent));
-  await pick(8); ok('บิลถูกยกเลิกหลังส่งไปแล้ว: ไม่ขึ้นสรุปเตือนซื้อประกันซ้ำ', !!ord(8).shipped_at && !top() && boxes().length === 1);
-  await pick(5); ok('ต้องตรวจ (ยังไม่ส่ง): ขึ้นสรุปเตือน', redBold(top()));
-  await pick(11); ok('ล้างข้อมูลผู้ซื้อแล้ว: จังหวัดขึ้น "ลบแล้ว" โซนและกล่องยังอยู่', /ส่งจังหวัดลบแล้ว/.test(det()) && /ต่างจังหวัด/.test(det()) && boxes().length === 1, det());
+  ok('สั่งแต่สาย: เป็นกล่องจริงมีค่าส่ง', /แพ็กของ 1 กล่อง/.test(det()) && /กล่องที่ 1 จาก 1 · สาย \\/ แฟลชไดร์ฟ/.test(boxes()[0].textContent) && /ค่าส่ง 150\\.00 บาท/.test(boxes()[0].textContent), boxes()[0].textContent);
+  ord(5).ship_boxes = [{ no: 1, kind: 'pack', pack: 'flx4', fee: 150, items: [{ product_id: 'p-flx', sku: 'DDJ-FLX4', name: 'AlphaTheta DDJ-FLX4', qty: 1 }, { product_id: 'p-cab', sku: 'NEO-A', name: 'หูฟังสมมติ', qty: 1 }] }];
+  await reload(); await pick(5);
+  ok('ชุดกล่องเดียว: บอกว่าเป็นชุด ของทุกชิ้นอยู่กล่องเดียว', /กล่องที่ 1 จาก 1 · ชุดกล่องเดียว/.test(boxes()[0].textContent) && boxes().length === 1 && boxes()[0].querySelectorAll('li').length === 2, boxes()[0].textContent);
+  await pick(4); ok('รับที่ร้าน: ไม่มีส่วนแพ็กของ', !/แพ็กของ/.test(det()) && boxes().length === 0);
+  await pick(11); ok('ล้างข้อมูลผู้ซื้อแล้ว: จังหวัดขึ้น "ลบแล้ว" กล่องยังอยู่', /ส่งจังหวัดลบแล้ว/.test(det()) && boxes().length === 1, det());
+  shpTab('ship'); await sleep(450);
+  ok('XSS ชื่อชุดจากฐานเป็นตัวหนังสือ', !document.querySelector('[id^="xss_"]') && window.__xss === undefined && /<img id="xss_pack"/.test($('shpShipBox').textContent), $('shpShipBox').textContent.slice(0, 200));
+  shpTab('orders');
   await pick(4); ok('XSS หมายเหตุประวัติเป็นตัวหนังสือ + ธง Beam จ่ายซ้ำในรายละเอียด', /<img id="xss_note"/.test(det()) && /Beam แจ้งจ่ายซ้ำ/.test(det()));
   await pick(5); ok('XSS ชื่อแอดมินในการแจ้งชำระเป็นตัวหนังสือ', /<img id="xss_admin"/.test(det()) && /ยอด\\/วิธีไม่ตรง/.test(det()));
   ok('ยอดเงินเข้าไม่ตรง = แดงตัวหนา', Array.from($('shpDet').querySelectorAll('.wk-red')).some(e => /10\\.00 บาท \\(ไม่ตรง/.test(e.textContent) && redBold(e)));
@@ -171,7 +169,7 @@ const T_OPS = page(`
   ok('ฟอร์มออกบิล: มีเลขพัสดุ + ช่องซีเรียลเฉพาะรุ่นที่แยกเครื่อง', !!$('shpTrack') && !!$('shpSerial') && /CDJ-3000 — 0\\/2/.test(det()) && !/Class A — 0\\//.test(det()), det());
   act('ship').click(); await sleep(100);
   ok('ไม่ใส่เลขพัสดุ = ไม่ออกบิล', !$('confirmDialog').open && /เลขพัสดุ/.test(toast()));
-  ok('ฟอร์มออกบิลเตือนซื้อประกันก่อนส่ง', redBold($('shpActs').querySelector('.shp-insure-top')) && /กล่องที่ 1 วงเงิน/.test($('shpActs').textContent));
+  ok('ฟอร์มออกบิลไม่พูดถึงประกัน', !/ประกัน|KEX/.test($('shpActs').textContent));
   type('shpTrack', 'TH123456');
   act('ship').click(); await sleep(100);
   ok('ซีเรียลไม่ครบ = ไม่ออกบิล', !$('confirmDialog').open && /ยิงซีเรียล/.test(toast()), toast());
@@ -188,7 +186,7 @@ const T_OPS = page(`
   ok('พิมพ์ซีเรียล (ตัวเล็ก) แล้ว Enter ได้', /ครบ 2\\/2/.test(det()));
   act('ship').click(); await sleep(150);
   ok('หน้ายืนยันออกบิล: รายการ ซีเรียล เลขพัสดุ ค่าส่งแยกรายรับ คำเตือนตัดสต็อกจริง', /TESTSN0001, TESTSN0002/.test(dlg()) && /TH123456/.test(dlg()) && /ค่าจัดส่ง/.test(dlg()) && /ตัดสต็อกจริง/.test(dlg()));
-  ok('หน้ายืนยันออกบิลย้ำกล่องที่ต้องซื้อประกัน', /ต้องซื้อประกันกับ KEX: กล่องที่ 1 วงเงิน 89,900\\.00 บาท · กล่องที่ 2/.test(dlg()) && redBold($('confirmBody').querySelector('.shp-insure-top')), dlg());
+  ok('หน้ายืนยันออกบิลไม่พูดถึงประกัน', !/ประกัน|KEX/.test(dlg()), dlg());
   $('confirmOkBtn').click(); runConfirm(); await sleep(600);
   const sh = rpcs('web_order_ship');
   ok('ส่งฐานครั้งเดียว: p_tracking + p_units ตามรุ่น (ไม่มีรุ่นที่ไม่แยกเครื่อง)', sh.length === 1 && sh[0].args.p_tracking === 'TH123456' && JSON.stringify(sh[0].args.p_units) === JSON.stringify({ 'p-cdj': ['un1', 'un2'] }), JSON.stringify(sh));
@@ -227,46 +225,45 @@ const T_OPS = page(`
   const inp = (id, k) => ir(id).querySelector('[data-k="' + k + '"]');
   const put = (id, k, v) => { const e = inp(id, k); e.value = v; e.dispatchEvent(new Event('input', { bubbles: true })); };
   const save = async id => { ir(id).querySelector('button[data-shp-save]').click(); await sleep(350); };
-  const nosize = id => ir(id).querySelector('.shp-nosize');
+  const nofee = id => ir(id).querySelector('.shp-nofee');
   const itemCalls = () => rpcs('web_shop_item_set');
   const lastItem = () => JSON.stringify(itemCalls().length ? itemCalls()[itemCalls().length - 1].args : null);
-  ok('แต่ละรุ่นแสดงน้ำหนัก ขนาด ติ๊กใส่รวม ตามแถวจริง', inp('p-cab', 'ship_kg').value === '0.3' && inp('p-cab', 'ship_cm').value === '30' && inp('p-cab', 'combinable').checked && inp('p-cdj', 'ship_kg').value === '8' && !inp('p-cdj', 'combinable').checked && nosize('p-cab').hidden);
-  ok('กติกาแดงตัวหนา: ไม่กรอกขนาด = รับที่ร้านเท่านั้น', redBold($('shpNoSizeRule')) && /รับที่ร้าน/.test($('shpNoSizeRule').textContent));
-  ok('ไม่มีช่องขนาดแบบเก่า (S/M/L/XL)', !$('shpItemRows').querySelector('select') && !/parcel_size/.test($('shpPane-items').innerHTML));
-  FAKE.web_shop_items[0].ship_kg = 0.5;                    // อีกคนเพิ่งแก้น้ำหนักในฐาน ขณะหน้านี้ยังโชว์ 0.3
+  ok('แต่ละรุ่นแสดงค่าส่งและติ๊กชั้นสายตามแถวจริง', inp('p-cab', 'ship_fee').value === '50' && inp('p-cab', 'ship_small').checked && inp('p-cdj', 'ship_fee').value === '380' && !inp('p-cdj', 'ship_small').checked && nofee('p-cab').hidden && nofee('p-cdj').hidden);
+  ok('กติกาแดงตัวหนา: ไม่ใส่ค่าส่ง = รับที่ร้านเท่านั้น ทั้งออเดอร์', redBold($('shpNoFeeRule')) && /รับที่ร้านเท่านั้น/.test($('shpNoFeeRule').textContent) && /ทั้งออเดอร์/.test($('shpNoFeeRule').textContent));
+  ok('ไม่มีช่องน้ำหนัก/ขนาด/ใส่รวมกล่องแบบ KEX · หัวคอลัมน์เป็น "ค่าส่ง"', !/ship_kg|ship_cm|combinable|น้ำหนัก|ประกัน|KEX|กล่องรวม/.test($('shpPane-items').innerHTML) && /ค่าส่ง/.test($('shpPane-items').querySelector('thead').textContent));
+  FAKE.web_shop_items[0].ship_fee = 60;                    // อีกคนเพิ่งแก้ค่าส่งในฐาน ขณะหน้านี้ยังโชว์ 50
   put('p-cab', 'keep_qty', '3'); await save('p-cab');
-  ok('แก้ช่องเดียว: ช่องอื่นส่งค่าปัจจุบันของแถว (ไม่ล้าง ไม่ทับของคนอื่น)', lastItem() === JSON.stringify({ p_product: 'p-cab', p_enabled: true, p_ship_kg: 0.5, p_ship_cm: 30, p_combinable: true, p_keep_qty: 3 }), lastItem());
-  ok('บันทึกแล้วแสดงค่าล่าสุด ปุ่มปิด', inp('p-cab', 'ship_kg').value === '0.5' && ir('p-cab').querySelector('button').disabled);
+  ok('แก้ช่องเดียว: ช่องอื่นส่งค่าปัจจุบันของแถว (ไม่ล้าง ไม่ทับของคนอื่น)', lastItem() === JSON.stringify({ p_product: 'p-cab', p_enabled: true, p_ship_fee: 60, p_ship_small: true, p_keep_qty: 3 }), lastItem());
+  ok('บันทึกแล้วแสดงค่าล่าสุด ปุ่มปิด', inp('p-cab', 'ship_fee').value === '60' && ir('p-cab').querySelector('button').disabled);
   type('shpItemSearch', 'flx');
   ok('ค้นรุ่นที่ยังไม่เปิดขายได้', !!ir('p-flx') && !ir('p-cab'));
-  ok('รุ่นยังไม่กรอกขนาด: เตือนแดงตัวหนาในแถว', !nosize('p-flx').hidden && redBold(nosize('p-flx')));
+  ok('รุ่นยังไม่ใส่ค่าส่ง: เตือนแดงตัวหนาในแถว', !nofee('p-flx').hidden && redBold(nofee('p-flx')));
   const n0 = itemCalls().length;
   inp('p-flx', 'enabled').click(); put('p-flx', 'keep_qty', 'abc'); await save('p-flx');
   ok('กันไว้หน้าร้านไม่ใช่ตัวเลข = ไม่ยิง', itemCalls().length === n0);
-  put('p-flx', 'keep_qty', '2'); put('p-flx', 'ship_kg', '4.5'); await save('p-flx');
-  ok('กรอกน้ำหนักอย่างเดียว = ไม่ยิง บอกให้กรอกทั้งคู่ · ปุ่มยังกดได้ · คำเตือนยังอยู่', itemCalls().length === n0 && /ทั้งคู่/.test(toast()) && !ir('p-flx').querySelector('button').disabled && !nosize('p-flx').hidden, toast());
-  put('p-flx', 'ship_cm', '0'); await save('p-flx');
-  ok('ขนาด 0 = ไม่ยิง', itemCalls().length === n0 && /ขนาดต้องเป็นตัวเลข/.test(toast()), toast());
-  put('p-flx', 'ship_cm', '90.55'); await save('p-flx');
-  ok('ขนาดทศนิยมเกิน = ไม่ยิง', itemCalls().length === n0);
-  put('p-flx', 'ship_cm', '90.5'); put('p-flx', 'ship_kg', '4.555'); await save('p-flx');
-  ok('น้ำหนักทศนิยมเกิน = ไม่ยิง', itemCalls().length === n0 && /น้ำหนักต้องเป็นตัวเลข/.test(toast()), toast());
-  put('p-flx', 'ship_kg', '4.5');
-  ok('กรอกครบแล้วคำเตือนในแถวหาย', nosize('p-flx').hidden);
-  inp('p-flx', 'combinable').click(); noFatal(); await save('p-flx');
-  ok('ใหญ่เกินกล่องรวม: ฐานปฏิเสธ บอกเพดาน แก้ต่อได้', /ไม่เกิน 3 กก\\. \\/ 60 ซม\\./.test(fatal()) && !ir('p-flx').querySelector('button').disabled && inp('p-flx', 'ship_kg').value === '4.5', fatal()); noFatal();
-  inp('p-flx', 'combinable').click(); await save('p-flx');
-  ok('บันทึกรุ่นใหม่ครบ 6 ค่าตาม 088', lastItem() === JSON.stringify({ p_product: 'p-flx', p_enabled: true, p_ship_kg: 4.5, p_ship_cm: 90.5, p_combinable: false, p_keep_qty: 2 }), lastItem());
-  type('shpItemSearch', 'cdj'); put('p-cdj', 'ship_kg', ''); put('p-cdj', 'ship_cm', ''); await save('p-cdj');
-  ok('ล้างขนาดทั้งคู่ได้ → ส่ง null และขึ้นเตือนรับที่ร้าน', lastItem() === JSON.stringify({ p_product: 'p-cdj', p_enabled: true, p_ship_kg: null, p_ship_cm: null, p_combinable: false, p_keep_qty: 0 }) && !nosize('p-cdj').hidden, lastItem());
+  put('p-flx', 'keep_qty', '2');
+  for (const bad of ['0', '-5', 'abc', '100000', '1.234']) {
+    $('toast').textContent = ''; put('p-flx', 'ship_fee', bad); await save('p-flx');
+    ok('ค่าส่ง "' + bad + '" = ไม่ยิง บอกเหตุ ปุ่มยังกดได้', itemCalls().length === n0 && /ค่าส่งต้องเป็นตัวเลข/.test(toast()) && !ir('p-flx').querySelector('button').disabled, toast());
+  }
+  $('toast').textContent = ''; put('p-flx', 'ship_fee', ''); inp('p-flx', 'ship_small').click(); await save('p-flx');
+  ok('ติ๊กชั้นสายโดยไม่ใส่ค่าส่ง = ไม่ยิง', itemCalls().length === n0 && /ต้องใส่ค่าส่งก่อน/.test(toast()), toast());
+  put('p-flx', 'ship_fee', '1,250.50');
+  ok('ใส่ค่าส่งแล้วคำเตือนในแถวหาย', nofee('p-flx').hidden);
+  MODE.fail.web_shop_item_set = 'ฐานล่ม'; noFatal(); await save('p-flx');
+  ok('บันทึกไม่ได้ = แถบแดง ค่าที่พิมพ์ยังอยู่ แก้ต่อได้', /ฐานล่ม/.test(fatal()) && inp('p-flx', 'ship_fee').value === '1,250.50' && !ir('p-flx').querySelector('button').disabled, fatal()); delete MODE.fail.web_shop_item_set; noFatal();
+  await save('p-flx');
+  ok('บันทึกรุ่นใหม่ครบ 5 ค่าตาม 090 (ตัดจุลภาค)', lastItem() === JSON.stringify({ p_product: 'p-flx', p_enabled: true, p_ship_fee: 1250.5, p_ship_small: true, p_keep_qty: 2 }), lastItem());
+  type('shpItemSearch', 'cdj'); put('p-cdj', 'ship_fee', ''); await save('p-cdj');
+  ok('ล้างค่าส่ง → ส่ง null และขึ้นเตือนรับที่ร้าน', lastItem() === JSON.stringify({ p_product: 'p-cdj', p_enabled: true, p_ship_fee: null, p_ship_small: false, p_keep_qty: 0 }) && !nofee('p-cdj').hidden, lastItem());
 
   // ตั้งค่า
   $('shpTabs').querySelector('[data-tab="settings"]').click(); await sleep(400);
   const box = () => $('shpSetBox');
-  ok('ไม่มีช่องพร้อมเพย์ · ไม่มีช่องค่าส่งแบบเก่า', !/พร้อมเพย์|promptpay/i.test(box().innerHTML) && !/ship_(mode|s|m|l|xl)/.test(box().innerHTML) && !$('shpSetBox').querySelector('#shpS_combo_max_kg'));
+  ok('ไม่มีช่องพร้อมเพย์ · ไม่มีช่องค่าส่งแบบเก่า', !/พร้อมเพย์|promptpay/i.test(box().innerHTML) && !/ship_(mode|s|m|l|xl)/.test(box().innerHTML) && !$('shpSetBox').querySelector('#shpS_combo_max_kg') && !/ประกัน|กล่องรวม|KEX/.test(box().textContent) && !$('shpSetBox').querySelector('#shpS_ship_pack_needs_headphone'));
   ok('ป้ายใช้ "โอนเข้าบัญชีร้าน" ไม่ใช้คำว่า qr เป็นชื่อช่องจ่าย', /โอนเข้าบัญชีร้าน/.test(box().textContent) && !!$('shpS_bank_name') && !!$('shpS_bank_account_no') && !!$('shpS_bank_account_name'));
   ok('ช่องบัญชีว่าง (ไม่มีค่าฝังในโค้ด) · รูป QR ไม่ติ๊กตั้งแต่ต้น', $('shpS_bank_account_no').value === '' && $('shpS_bank_account_name').value === '' && !$('shpS_qrimg').checked);
-  ok('บอกว่าค่าส่งแก้ที่แท็บค่าส่ง ไม่มีคำเตือนค่าส่งแบบเก่า', /แท็บ "ค่าส่ง"/.test(box().textContent) && !/ค่าส่งยังไม่ครบ/.test(box().textContent));
+  ok('บอกว่าค่าส่งแก้ที่ไหน ไม่มีคำเตือนค่าส่งแบบเก่า', /แท็บ "สินค้าบนเว็บ"/.test(box().textContent) && /แท็บ "ค่าส่ง"/.test(box().textContent) && !/ค่าส่งยังไม่ครบ/.test(box().textContent));
   $('shpSetSave').click(); await sleep(200);
   ok('ไม่มีอะไรเปลี่ยน = ไม่ยิง', rpcs('web_shop_settings_set').length === 0 && /ไม่มีอะไรเปลี่ยน/.test(toast()));
   type('shpS_max_pending_per_phone', '3'); type('shpS_max_qty_per_item', '100'); $('shpSetSave').click(); await sleep(150);
@@ -302,60 +299,35 @@ const T_OPS = page(`
   ok('เลิกใช้รูป QR: qr_mode none + ล้างพาธ + ลบไฟล์เก่า', p4.qr_mode === 'none' && p4.qr_image_path === null && !FILES[up.path], JSON.stringify(p4));
   ok('ตัวหนังสือในหน้าตั้งค่า/สินค้าไม่เล็กกว่า 14px', smallText($('sec-webshop')).length === 0, smallText($('sec-webshop')).join());
 
-  // ค่าส่ง (088)
+  // ค่าส่ง (090)
   $('shpTabs').querySelector('[data-tab="ship"]').click(); await sleep(400);
-  const rtr = () => Array.from($('shpRateBox').querySelectorAll('tbody tr[data-i]'));
-  const cell = (i, k) => rtr()[i].querySelector('[data-rate="' + k + '"]');
-  const setCell = (i, k, v) => { const e = cell(i, k); e.value = v; e.dispatchEvent(new Event('input', { bubbles: true })); };
-  const delRow = async i => { rtr()[i].querySelector('[data-rate-del]').click(); await sleep(50); };
-  const rsave = async () => { $('shpRateSave').click(); await sleep(200); };
-  const rerr = () => $('shpRateErr').textContent;
-  const nRate = () => rpcs('web_ship_rates_set').length;
-  ok('แท็บค่าส่งเปิดอยู่ แท็บอื่นซ่อน', !$('shpPane-ship').hidden && $('shpPane-settings').hidden && $('shpPane-orders').hidden);
-  ok('ตารางค่าส่ง: ครบทุกแถวเรียงตามน้ำหนัก', rtr().length === 5 && cell(0, 'max_kg').value === '1' && cell(0, 'bkk').value === '30' && cell(4, 'upc').value === '535');
-  await rsave(); ok('ไม่มีอะไรเปลี่ยน = ไม่ยิง', nRate() === 0 && !$('confirmDialog').open && /ไม่มีอะไรเปลี่ยน/.test(toast()));
-  setCell(0, 'bkk', ''); await rsave(); ok('ช่องว่าง = ปฏิเสธ บอกแถว แดงตัวหนา', /แถว 1/.test(rerr()) && redBold($('shpRateErr')) && !$('confirmDialog').open);
-  setCell(0, 'bkk', '0'); await rsave(); ok('ราคา 0 = ปฏิเสธ', /แถว 1/.test(rerr()) && !$('confirmDialog').open);
-  setCell(0, 'bkk', '35'); setCell(1, 'max_cm', '40'); await rsave(); ok('ขนาดไม่เพิ่มขึ้น = ปฏิเสธ', /ต้องเพิ่มขึ้นทุกแถว/.test(rerr()) && !$('confirmDialog').open, rerr());
-  setCell(1, 'max_cm', '50'); setCell(1, 'max_kg', '1'); await rsave(); ok('น้ำหนักซ้ำ = ปฏิเสธ', /ต้องเพิ่มขึ้นทุกแถว/.test(rerr()) && !$('confirmDialog').open, rerr());
-  setCell(1, 'max_kg', '2');
-  $('shpRateAdd').click(); await sleep(50); ok('เพิ่มแถวได้ ค่าที่พิมพ์ไว้ไม่หาย', rtr().length === 6 && cell(0, 'bkk').value === '35');
-  setCell(5, 'max_kg', '20'); setCell(5, 'max_cm', '155'); setCell(5, 'bkk', '225'); setCell(5, 'upc', '285');
-  await delRow(1); ok('ลบแถวได้', rtr().length === 5 && !rtr().some((r, i) => cell(i, 'max_kg').value === '2'));
-  await rsave();
-  ok('หน้ายืนยัน: แดงตัวหนา บอกแถวที่แก้/เพิ่ม/ลบ ราคาเก่า→ใหม่', /แก้ ไม่เกิน 1 กก\\. \\/ 40 ซม\\.: กทม\\. 30\\.00 · ตจว\\. 40\\.00 → กทม\\. 35\\.00 · ตจว\\. 40\\.00/.test(dlg()) && /เพิ่ม ไม่เกิน 20 กก\\./.test(dlg()) && /ลบ ไม่เกิน 2 กก\\./.test(dlg()) && redBold($('confirmBody').querySelector('.wk-red')) && nRate() === 0, dlg());
-  await cancelDlg(); ok('ปิดหน้าต่าง = ไม่ยิง', nRate() === 0);
-  await rsave(); $('confirmOkBtn').click(); $('confirmOkBtn').click(); runConfirm(); await sleep(600);
-  const want = [[1, 40, 35, 40], [3, 60, 40, 50], [13, 120, 155, 180], [20, 155, 225, 285], [30, 205, 475, 535]].map(([max_kg, max_cm, bkk, upc]) => ({ max_kg, max_cm, bkk, upc }));
-  ok('ส่งทั้งชุดครั้งเดียว เรียงตามน้ำหนัก เป็นตัวเลข', nRate() === 1 && JSON.stringify(rpcs('web_ship_rates_set')[0].args.p_rates) === JSON.stringify(want), JSON.stringify(rpcs('web_ship_rates_set')));
-  ok('หลังบันทึก: ตารางเรียงใหม่ หน้าต่างปิด บอกสำเร็จ', cell(3, 'max_kg').value === '20' && !$('confirmDialog').open && /บันทึกแล้ว/.test(toast()));
-  FAKE.web_ship_rates[0].upc = 41; setCell(0, 'upc', '45'); noFatal(); await rsave(); await clickOk();
-  ok('ตารางในฐานถูกแก้จากที่อื่น = ไม่เขียนทับ', nRate() === 1 && /ถูกแก้จากที่อื่น/.test(rerr()) && /ถูกแก้จากที่อื่น/.test(fatal()) && FAKE.web_ship_rates[0].upc === 41, rerr()); noFatal();
-  $('shpRefresh').click(); await sleep(500); ok('รีเฟรชโหลดตารางล่าสุด', cell(0, 'upc').value === '41');
-  while (rtr().length > 1) await delRow(rtr().length - 1);
-  await rsave(); await clickOk();
-  ok('ฐานตอบ combo_not_covered: บอกเป็นภาษาคน ตารางในฐานไม่เปลี่ยน', /ไม่มีแถวที่รับกล่องรวม/.test(rerr()) && FAKE.web_ship_rates.length === 5, rerr()); noFatal();
-  await delRow(0); await rsave(); ok('ลบหมดทุกแถว = ปฏิเสธ', /1–60 แถว/.test(rerr()) && !$('confirmDialog').open);
-  $('shpRefresh').click(); await sleep(500);
-
-  // กล่องรวม + ประกัน
-  const bsave = async () => { $('shpBoxSave').click(); await sleep(200); };
-  const berr = () => $('shpBoxErr').textContent;
+  const shipBox = () => $('shpShipBox');
   const nSet = () => rpcs('web_shop_settings_set').length;
+  const psave = async () => { $('shpPackSave').click(); await sleep(200); };
+  const packs = () => Array.from(shipBox().querySelectorAll('.shp-pack'));
+  ok('แท็บค่าส่งเปิดอยู่ แท็บอื่นซ่อน', !$('shpPane-ship').hidden && $('shpPane-settings').hidden && $('shpPane-orders').hidden);
+  ok('ไม่มีตาราง KEX / กล่องรวม / ประกัน และไม่อ่าน web_ship_rates', !shipBox().querySelector('table, input:not([type=checkbox])') && !/KEX|ประกัน|กล่องรวม|น้ำหนัก/.test(shipBox().textContent) && !CALLS.some(c => c.table === 'web_ship_rates'), shipBox().textContent);
+  ok('ข้อบังคับ "รับที่ร้านเท่านั้น" เป็นแดงตัวหนา', redBold(Array.from(shipBox().querySelectorAll('li')).find(e => /รับที่ร้านเท่านั้น/.test(e.textContent))));
+  ok('อธิบายกติกาคิดค่าส่ง', /ราคาเดียวทั่วประเทศ/.test(shipBox().textContent) && /หลายชิ้นคิดครั้งเดียว/.test(shipBox().textContent) && /ไม่เกินราคาชุด/.test(shipBox().textContent) && /รับที่ร้านเท่านั้น/.test(shipBox().textContent));
+  ok('ชุดกล่องเดียว: ชื่อ ราคาไม่เกิน รุ่นแยกบทบาท', packs().length === 2 && /ค่าส่งทั้งกล่องไม่เกิน 400\\.00 บาท/.test(packs()[0].textContent) && /เครื่อง: Pioneer DJ CDJ-3000/.test(packs()[0].textContent) && !/หูฟัง:|กระเป๋า:/.test(packs()[0].textContent) &&
+    /ค่าส่งทั้งกล่องไม่เกิน 250\\.00 บาท/.test(packs()[1].textContent) && /เครื่อง: AlphaTheta DDJ-FLX4/.test(packs()[1].textContent) && /หูฟัง: NEO by OYAIDE/.test(packs()[1].textContent) && /กระเป๋า: ไม่พบรุ่นในรายการสินค้า/.test(packs()[1].textContent), shipBox().textContent);
+  ok('ชุดดูอย่างเดียว: บอกว่าแก้จากคอนโซลไม่ได้ ไม่มีช่อง/ปุ่มในชุด', /จากคอนโซลยังไม่ได้/.test(shipBox().textContent) && packs().every(p => !p.querySelector('input, button')));
+  ok('สวิตช์ตั้งตามฐาน (ติ๊ก = คิดแยกชิ้น) พร้อมคำอธิบายภาษาคน', $('shpPackHp').checked && /คิดค่าส่งแยกชิ้น/.test($('shpPackHp').parentElement.textContent) && /ไม่ติ๊ก = เครื่อง \\+ กระเป๋าได้ราคาชุดเลย/.test(shipBox().textContent) && !/ship_pack/.test(shipBox().textContent));
   const n1 = nSet();
-  ok('กล่องรวม/ประกัน: ค่าตามฐาน คำอธิบายภาษาคน', $('shpS_combo_max_items').value === '5' && $('shpS_combo_max_cm').value === '60' && $('shpS_ins_t1_fee').value === '10' && $('shpS_ins_t2_upto').value === '100000' && /ร้านต้องซื้อกับ KEX/.test($('shpBoxRules').textContent) && !/combo_|ins_t/.test($('shpBoxRules').textContent));
-  await bsave(); ok('ไม่มีอะไรเปลี่ยน = ไม่ยิง', nSet() === n1 && !$('confirmDialog').open);
-  type('shpS_ins_t1_upto', '1000'); await bsave(); ok('ช่วงประกันไม่เรียง = ปฏิเสธ', /ต้องเรียงจากน้อยไปมาก/.test(berr()) && redBold($('shpBoxErr')) && !$('confirmDialog').open, berr());
-  type('shpS_ins_t1_upto', '50000'); type('shpS_combo_max_cm', '60.55'); await bsave(); ok('ขนาดกล่องรวมทศนิยมเกิน = ปฏิเสธ', /ขนาดกล่องรวม/.test(berr()) && !$('confirmDialog').open, berr());
-  type('shpS_combo_max_cm', '60'); type('shpS_ins_t1_per', ''); await bsave(); ok('ช่องว่าง = ปฏิเสธ', /ห้ามว่าง/.test(berr()));
-  type('shpS_ins_t1_per', '0'); await bsave(); ok('คิดทุกๆ 0 บาท = ปฏิเสธ', /ค่าไม่ถูกต้อง/.test(berr()) && !$('confirmDialog').open);
-  type('shpS_ins_t1_per', '5000'); type('shpS_combo_max_items', '4'); type('shpS_ins_t1_fee', '15'); setCell(0, 'bkk', '99'); await bsave();
-  ok('ยืนยันก่อน แดงตัวหนา แสดงค่าเก่า → ใหม่', /กล่องรวมใส่ได้สูงสุดกี่ชิ้น \\(1–20\\): 5 → 4/.test(dlg()) && /: 10 → 15/.test(dlg()) && redBold($('confirmBody').querySelector('.wk-red')) && nSet() === n1, dlg());
+  $('toast').textContent = ''; await psave(); ok('ไม่มีอะไรเปลี่ยน = ไม่ยิง', nSet() === n1 && !$('confirmDialog').open && /ไม่มีอะไรเปลี่ยน/.test(toast()));
+  $('shpPackHp').click(); await psave();
+  ok('ยืนยันก่อน แดงตัวหนา บอกผลที่จะเกิด', /ค่าส่งที่ลูกค้าจ่ายเปลี่ยนทันที/.test(dlg()) && /จะได้ราคาชุด/.test(dlg()) && redBold($('confirmBody').querySelector('.wk-red')) && nSet() === n1, dlg());
+  await cancelDlg(); ok('ปิดหน้าต่าง = ไม่ยิง', nSet() === n1);
+  await psave(); $('confirmOkBtn').click(); $('confirmOkBtn').click(); runConfirm(); await sleep(600);
+  ok('ส่งครั้งเดียว เฉพาะคีย์สวิตช์', nSet() === n1 + 1 && JSON.stringify(rpcs('web_shop_settings_set').pop().args) === JSON.stringify({ p: { ship_pack_needs_headphone: false } }), JSON.stringify(rpcs('web_shop_settings_set').pop()));
+  ok('หลังบันทึก: สวิตช์ไม่ติ๊ก หน้าต่างปิด บอกสำเร็จ', !$('shpPackHp').checked && !$('confirmDialog').open && /บันทึกแล้ว/.test(toast()));
+  await psave(); ok('บันทึกแล้วกดซ้ำ = ไม่มีอะไรเปลี่ยน', !$('confirmDialog').open && nSet() === n1 + 1);
+  MODE.fail.web_shop_settings_set = 'ฐานล่ม'; $('shpPackHp').click(); noFatal(); await psave();
+  ok('กลับเป็นคิดแยก: หน้ายืนยันบอกอีกทาง', /จะคิดค่าส่งแยกชิ้น/.test(dlg()), dlg());
   await clickOk();
-  ok('ส่งเฉพาะคีย์ที่เปลี่ยน · ตารางที่พิมพ์ค้างไว้ไม่หาย', nSet() === n1 + 1 && JSON.stringify(rpcs('web_shop_settings_set').pop().args) === JSON.stringify({ p: { combo_max_items: 4, ins_t1_fee: 15 } }) && cell(0, 'bkk').value === '99' && $('shpS_combo_max_items').value === '4', JSON.stringify(rpcs('web_shop_settings_set').pop()));
-  await bsave(); ok('บันทึกแล้วกดซ้ำ = ไม่มีอะไรเปลี่ยน', !$('confirmDialog').open && nSet() === n1 + 1);
-  type('shpS_combo_max_kg', '100'); noFatal(); await bsave(); await clickOk();
-  ok('กล่องรวมใหญ่เกินตาราง: บอกเป็นภาษาคน ฐานไม่เปลี่ยน', /ไม่มีแถวที่รับกล่องรวม/.test(berr()) && FAKE.web_shop_settings[0].combo_max_kg === 3, berr()); noFatal();
+  ok('บันทึกไม่ได้ = ข้อความแดง ฐานไม่เปลี่ยน', /ฐานล่ม/.test($('shpPackErr').textContent) && redBold($('shpPackErr')) && /ฐานล่ม/.test(fatal()) && FAKE.web_shop_settings[0].ship_pack_needs_headphone === false, $('shpPackErr').textContent);
+  delete MODE.fail.web_shop_settings_set; noFatal(); $('shpRefresh').click(); await sleep(500);
+  ok('รีเฟรชโหลดค่าจริงจากฐาน', !!$('shpPackHp') && !$('shpPackHp').checked);
   ok('ตัวหนังสือในแท็บค่าส่งไม่เล็กกว่า 14px', smallText($('sec-webshop')).length === 0, smallText($('sec-webshop')).join());
 
   // ขายหน้าร้าน: ชนของที่เว็บจอง
@@ -438,12 +410,12 @@ const T_OPS = page(`
   const pb = Array.from($('paymentBreakdown').querySelectorAll('.sum-row')).map(r => r.textContent);
   ok('แยกวิธีชำระ: ผ่อน Beam มีแถวของตัวเอง 3,150 · อื่นๆ = 0', pb.some(t => /^ผ่อน Beam3,150\\.00/.test(t)) && pb.some(t => /^อื่นๆ0\\.00/.test(t)), pb.join('|'));
 
-  // ออกจากระบบระหว่างบันทึกตารางค่าส่ง
+  // ออกจากระบบระหว่างบันทึกสวิตช์ค่าส่ง
   showSection('webshop'); await sleep(450); shpTab('ship'); await sleep(450);
-  setCell(0, 'bkk', '31'); await rsave(); const before = nRate();
-  MODE.holdTable = 'web_ship_rates'; let rel; MODE.hold = new Promise(r => rel = r); $('confirmOkBtn').click(); await sleep(100);
+  $('shpPackHp').click(); await psave();
+  MODE.holdTable = 'web_shop_settings_set'; let rel; MODE.hold = new Promise(r => rel = r); $('toast').textContent = ''; noFatal(); $('confirmOkBtn').click(); await sleep(100);
   await db.auth.signOut(); await sleep(300); rel(); MODE.hold = null; await sleep(400);
-  ok('ออกจากระบบระหว่างบันทึก: ไม่เขียนตาราง หน้าค่าส่งและหน้าต่างถูกล้าง', nRate() === before && !$('shpShipBox').innerHTML && !$('confirmDialog').open && shp.ship === null, nRate() + ' ' + before);
+  ok('ออกจากระบบระหว่างบันทึก: หน้าค่าส่งและหน้าต่างถูกล้าง ไม่มีข้อความของคนก่อน', !$('shpShipBox').innerHTML && !$('confirmDialog').open && shp.ship === null && !/บันทึกแล้ว/.test(toast()) && !fatal(), toast() + fatal());
 `);
 
 // ───────── หน้า 3: ผู้ดูแล ─────────
@@ -454,8 +426,8 @@ const T_ADMIN = page(`
   const nq = () => CALLS.filter(c => c.table === 'web_orders' && /buyer_name/.test(c.cols)).length;
   let q0 = nq(); await sleep(61000); ok('แท็บออเดอร์: โหลดใหม่เองทุก 1 นาที', nq() > q0, q0 + ' ' + nq());
   shpTab('ship'); await sleep(450); q0 = nq(); await sleep(61000); ok('แท็บอื่น: ไม่โหลดออเดอร์เองระหว่างกรอก', nq() === q0, q0 + ' ' + nq());
-  const c0 = $('shpRateBox').querySelector('[data-rate="upc"]'); c0.value = '42'; c0.dispatchEvent(new Event('input', { bubbles: true })); $('shpRateSave').click(); await sleep(200); await clickOk();
-  ok('ผู้ดูแลแก้ตารางค่าส่งได้', rpcs('web_ship_rates_set').length === 1 && FAKE.web_ship_rates[0].upc === 42);
+  $('shpPackHp').click(); $('shpPackSave').click(); await sleep(200); await clickOk();
+  ok('ผู้ดูแลเปลี่ยนวิธีคิดค่าส่งชุดได้', FAKE.web_shop_settings[0].ship_pack_needs_headphone === false);
   shpTab('orders'); await sleep(300);
   await pick(9);
   ok('ออเดอร์ทดสอบ: ผู้ดูแลออกบิลไม่ได้ (บอกว่าเจ้าของเท่านั้น)', !act('ship-open') && /เฉพาะเจ้าของร้าน/.test(det()));
@@ -466,10 +438,10 @@ const T_ADMIN = page(`
   const sw = () => ['shop_open', 'qr_on', 'beam_on'].map(k => $('shpS_' + k));
   ok('ผู้ดูแลเปิดและปิดสวิตช์ได้ทุกตัว (089) · ข้อความบอกสิทธิ์ตรง', sw().every(e => !e.disabled) && /ผู้ดูแลเปิดและปิดสวิตช์ได้/.test($('shpSetBox').textContent) && !/การเปิดเป็นสิทธิ์เจ้าของ/.test($('shpSetBox').textContent));
   $('shpS_beam_on').click(); type('shpS_pii_days', '60'); $('shpSetSave').click(); await sleep(500);
-  const p = rpcs('web_shop_settings_set')[0].args.p;
+  const p = rpcs('web_shop_settings_set').pop().args.p;
   ok('patch ของผู้ดูแลไม่มีคีย์บัญชีเลย · ปิดสวิตช์ไม่ต้องยืนยัน', JSON.stringify(Object.keys(p).sort()) === '["beam_on","pii_days"]' && FAKE.web_shop_settings[0].beam_on === false, JSON.stringify(p));
   $('shpS_beam_on').click(); $('shpS_shop_open').click(); $('shpSetSave').click(); await sleep(200);
-  ok('ผู้ดูแลกำลังจะเปิด: ยังต้องยืนยันก่อน แดงตัวหนา', /กำลังจะเปิด: เปิดร้านออนไลน์.*รับผ่อนผ่าน Beam/.test(dlg()) && redBold($('confirmBody').querySelector('.wk-red')) && rpcs('web_shop_settings_set').length === 1, dlg());
+  ok('ผู้ดูแลกำลังจะเปิด: ยังต้องยืนยันก่อน แดงตัวหนา', /กำลังจะเปิด: เปิดร้านออนไลน์.*รับผ่อนผ่าน Beam/.test(dlg()) && redBold($('confirmBody').querySelector('.wk-red')) && rpcs('web_shop_settings_set').length === 2, dlg());
   await clickOk();
   ok('ยืนยันแล้วเปิดได้จริง', FAKE.web_shop_settings[0].shop_open === true && FAKE.web_shop_settings[0].beam_on === true && sw()[0].checked && !fatal(), fatal());
 
@@ -485,9 +457,9 @@ const T_STAFF = page(`
   ok('พนักงานเปิดหมวดได้ ไม่มีแท็บสินค้า/ตั้งค่า', !$('sec-webshop').hidden && $('shpTabs').hidden);
   shpTab('settings'); shpTab('items'); shpTab('ship'); await sleep(200);
   await shpLoadShip(); await shpLoadSettings(); await shpLoadItems();          // เรียกตัวโหลดตรง ๆ ก็ต้องไม่ดึง
-  ok('บังคับเปิดแท็บผ่านโค้ดก็ไม่ได้ และไม่โหลดตั้งค่า/ค่าส่ง', shp.tab === 'orders' && $('shpPane-ship').hidden && !CALLS.some(c => /^web_(shop_settings|shop_items|ship_rates)$/.test(c.table)));
+  ok('บังคับเปิดแท็บผ่านโค้ดก็ไม่ได้ และไม่โหลดตั้งค่า/ค่าส่ง', shp.tab === 'orders' && $('shpPane-ship').hidden && !CALLS.some(c => /^web_(shop_settings|shop_items|ship_rates|ship_packs|ship_pack_items)$/.test(c.table)));
   await pick(3);
-  ok('พนักงานเห็นกล่องพัสดุและกล่องที่ต้องซื้อประกัน (คนแพ็กของ)', $('shpDet').querySelectorAll('.shp-box').length === 3 && $('shpDet').querySelectorAll('.shp-insure').length === 2);
+  ok('พนักงานเห็นกล่องที่ต้องแพ็ก (คนแพ็กของ)', $('shpDet').querySelectorAll('.shp-box').length === 3 && /ใส่ไปกับกล่องอื่น/.test(det()), det());
   for (const n of [1, 5, 8]) { await pick(n); ok('ออเดอร์ ' + n + ': ไม่มีปุ่มยืนยันเงิน/ยกเลิก/ลงบิลแทน + บอกว่าใครทำได้', !$('shpAmt') && !act('cancel') && !act('replace-open') && /เจ้าของร้าน/.test(det())); }
   await pick(1); shpAct('pay'); shpAct('cancel'); shpAct('replace-open'); await sleep(100);
   ok('เรียกฟังก์ชันของหน้าตรง ๆ ก็ไม่เปิดหน้าต่าง', !$('confirmDialog').open && shp.det.mode === null);
@@ -700,6 +672,18 @@ const T_NO086 = page(`
   ok('ขายหน้าร้านใช้ได้ปกติ', rpcs('create_sale').length === 1 && !$('confirmDialog').open);
 `);
 
+const T_NO090 = page(`
+  L('=== ยังไม่รัน 090 ===');
+  await login(); noFatal(); await openSec();
+  ok('ออเดอร์ยังเปิดได้', rows().length > 0 && !fatal(), fatal());
+  shpTab('items'); await sleep(450);
+  ok('สินค้าบนเว็บ: แถบเหลืองบอกให้รัน 090 ไม่ค้างที่กำลังโหลด ไม่ใช่แถบแดง', /ยังไม่ได้รัน migration 090/.test($('shpItemRows').textContent) && !!$('shpItemRows').querySelector('.alert-warn') && !fatal(), $('shpItemRows').textContent + fatal());
+  await shpLoad(); await sleep(200);
+  ok('โหลดออเดอร์รอบใหม่ ข้อความยังอยู่', /migration 090/.test($('shpItemRows').textContent), $('shpItemRows').textContent);
+  shpTab('ship'); await sleep(450);
+  ok('ค่าส่ง: บอกให้รัน 090 ไม่มีปุ่มบันทึก', /migration 090/.test($('shpShipBox').textContent) && !!$('shpShipBox').querySelector('.alert-warn') && !$('shpPackSave') && !fatal(), $('shpShipBox').textContent);
+`);
+
 const R_PHONE = `
   L('=== ร้านออนไลน์: มือถือ ===');
   await login(); await openSec();
@@ -714,7 +698,7 @@ const R_PHONE = `
   check('ออเดอร์');
   shpTab('items'); await sleep(500); check('สินค้าบนเว็บ');
   shpTab('ship'); await sleep(500); check('ค่าส่ง');
-  ok('ค่าส่ง: ตารางเลื่อนดูได้ครบในกรอบของมัน', (() => { const w = $('shpRateBox').querySelector('.tablewrap'); return w.getBoundingClientRect().right <= innerWidth + 0.5 && ['auto', 'scroll'].includes(getComputedStyle(w).overflowX); })());
+  ok('ค่าส่ง: กล่องชุดอยู่ในจอ', $('shpShipBox').querySelectorAll('.shp-pack').length === 2 && Array.from($('shpShipBox').querySelectorAll('.shp-pack')).every(x => x.getBoundingClientRect().right <= innerWidth + 0.5 && x.scrollWidth <= x.clientWidth + 1));
   shpTab('settings'); await sleep(500); check('ตั้งค่า');
   shpTab('orders'); await sleep(300); await pick(3);
   const d = $('detail').getBoundingClientRect(), b = Array.from($('shpDet').querySelectorAll('.shp-box'));
@@ -727,7 +711,7 @@ const R_PHONE = `
 
 let allOk = true;
 const only = process.env.WS_ONLY ? new RegExp(process.env.WS_ONLY) : null;
-for (const [name, cfg, tests] of [['1 เจ้าของ รายการ/เงิน', { role: 'owner', xss: true }, T_LIST], ['2 เจ้าของ ออกบิล/ตั้งค่า', { role: 'owner' }, T_OPS], ['3 ผู้ดูแล', { role: 'admin' }, T_ADMIN], ['4 พนักงาน', { role: 'staff' }, T_STAFF], ['5 ยังไม่รัน 086', { role: 'owner', no086: true }, T_NO086], ['7 คืนเงิน', { role: 'owner' }, T_REFUND], ['8 เงินเข้าหลังคืน', { role: 'owner' }, T_AFTER]]) {
+for (const [name, cfg, tests] of [['1 เจ้าของ รายการ/เงิน', { role: 'owner', xss: true }, T_LIST], ['2 เจ้าของ ออกบิล/ตั้งค่า', { role: 'owner' }, T_OPS], ['3 ผู้ดูแล', { role: 'admin' }, T_ADMIN], ['4 พนักงาน', { role: 'staff' }, T_STAFF], ['5 ยังไม่รัน 086', { role: 'owner', no086: true }, T_NO086], ['7 คืนเงิน', { role: 'owner' }, T_REFUND], ['8 เงินเข้าหลังคืน', { role: 'owner' }, T_AFTER], ['9 ยังไม่รัน 090', { role: 'owner', no090: true }, T_NO090]]) {
   if (only && !only.test(name)) continue;
   console.log('\n── ' + name + ' ──');
   const r = runPage({ root, file: 'desk.html', mock: mockFor(cfg), tests, flags: ['--virtual-time-budget=240000', '--window-size=1440,900'] });
@@ -752,10 +736,9 @@ if (process.env.WS_SHOTS) {
   await pick(1); filt('open').click(); type('shpAmt', '3000'); act('pay').click(); await wait(); await shot('webshop-3-confirm-payment.png'); await cancelDlg();
   await pick(8); filt('open').click(); await wait(); await shot('webshop-4-voided-bill.png'); closeDetail();
   await pick(3); filt('open').click(); $('shpDet').querySelector('.shp-box').previousElementSibling.scrollIntoView(); await wait(); await shot('webshop-5-pack-boxes.png'); closeDetail();
-  shpTab('items'); await wait(); await shot('webshop-6-items.png');
-  shpTab('ship'); await wait(); await shot('webshop-7-ship-rates.png');
-  $('shpBoxSave').scrollIntoView(); await wait(); await shot('webshop-8-ship-box-insurance.png');
-  const c = $('shpRateBox').querySelector('[data-rate="bkk"]'); c.value = '35'; c.dispatchEvent(new Event('input', { bubbles: true })); $('shpRateSave').click(); await wait(); await shot('webshop-9-ship-confirm.png'); await cancelDlg();
+  shpTab('items'); $('shpItemAll').click(); await wait(); await shot('webshop-6-items.png');
+  shpTab('ship'); await wait(); await shot('webshop-7-ship-packs.png');
+  $('shpPackHp').click(); $('shpPackSave').click(); await wait(); await shot('webshop-9-ship-confirm.png'); await cancelDlg();
   shpTab('settings'); await wait(); await shot('webshop-10-settings.png');
   $('shpSetSave').scrollIntoView(); await wait(); await shot('webshop-11-settings-bottom.png');
   FAKE.web_orders.push(order(20, 'pending', { web_order_items: [line('p-flx', 2, 11900)] }));

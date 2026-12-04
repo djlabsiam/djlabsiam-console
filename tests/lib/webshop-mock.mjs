@@ -1,8 +1,8 @@
 /**
- * ฐานปลอมของร้านออนไลน์ (migration 086 + 088 + 089) สำหรับ desk-webshop.mjs — จำลองสิทธิ์และกติกาของฟังก์ชันเท่าที่หน้าจอพึ่ง
+ * ฐานปลอมของร้านออนไลน์ (migration 086 + 088 + 089 + 090) สำหรับ desk-webshop.mjs — จำลองสิทธิ์และกติกาของฟังก์ชันเท่าที่หน้าจอพึ่ง
  * เลือกคอลัมน์ที่ไม่มีจริง (เช่น parcel_size ที่ 088 ลบแล้ว) = error 42703 เหมือนฐานจริง
  * ข้อมูลทั้งหมดเป็นข้อมูลสมมติ (ชื่อ/เบอร์/บัญชีไม่ใช่ของจริง)
- *   cfg = { role: 'owner'|'admin'|'staff', xss: true|false, no086: true|false }
+ *   cfg = { role: 'owner'|'admin'|'staff', xss: true|false, no086: true|false, no090: true|false }
  */
 export const mockFor = cfg => `<script>
 const CFG = ${JSON.stringify(cfg)};
@@ -17,9 +17,8 @@ const P = [
   { id: 'p-cab', sku: 'NEO-A', name: 'NEO by OYAIDE d+ Class A', brand: 'NEO by OYAIDE', category: 'cable', sell_price: 1500, cost_price: 0, is_active: true, stocked: true, reorder_point: 1 },
 ];
 const line = (pid, qty, price) => { const p = P.find(x => x.id === pid); return { product_id: pid, sku: p.sku, name: p.name, qty, unit_price: price, line_total: qty * price }; };
-// กล่องพัสดุแบบที่ web_shop_calc เก็บใน web_orders.ship_boxes
-const box = (no, kind, lines, o) => Object.assign({ no, kind, items: lines.map(l => ({ product_id: l.product_id, sku: l.sku + X('boxsku'), name: l.name + X('boxitem'), qty: l.qty })),
-  weight_kg: 0.6, size_cm: null, rate_kg: 3, rate_cm: 60, fee: 140, value: lines.reduce((s, l) => s + l.line_total, 0), insurance: 10 }, o || {});
+// กล่องแบบที่ web_shop_calc (090) เก็บใน web_orders.ship_boxes
+const box = (no, kind, lines, fee) => ({ no, kind, fee, items: lines.map(l => ({ product_id: l.product_id, sku: l.sku + X('boxsku'), name: l.name + X('boxitem'), qty: l.qty })) });
 function order(no, status, extra) {
   const o = Object.assign({ id: 'o' + no, order_no: 'W-TEST-' + String(no).padStart(4, '0'), status, pay_method: 'qr', delivery: 'ship',
     buyer_name: 'ลูกค้าสมมติ ' + no + X('name' + no), buyer_phone: '0800000' + String(100 + no), ship_address: '99/9 ถนนสมมติ แขวงทดสอบ เขตตัวอย่าง 10000' + X('addr' + no),
@@ -28,14 +27,13 @@ function order(no, status, extra) {
     tracking_no: null, shipped_at: null, completed_at: null, cancelled_at: null, cancel_reason: null, pii_purged_at: null, created_at: iso(-100 + no),
     token_hash: 'SECRET-TOKEN-HASH', client_key: 'SECRET-CLIENT-KEY', web_order_items: [line('p-cab', 2, 1500)] }, extra || {});
   if (o.delivery === 'pickup') Object.assign(o, { ship_province: null, ship_zone: null, ship_boxes: [] });
-  else if (!o.ship_boxes) o.ship_boxes = [box(1, 'combo', o.web_order_items)];
+  else if (!o.ship_boxes) o.ship_boxes = [box(1, o.web_order_items.every(i => i.product_id === 'p-cab') ? 'small' : 'piece', o.web_order_items, 150)];
   o.subtotal = o.web_order_items.reduce((s, i) => s + i.line_total, 0);
-  o.ship_fee = o.ship_boxes.reduce((s, b) => s + b.fee + b.insurance, 0); o.total = o.subtotal + o.ship_fee;
+  o.ship_fee = o.ship_boxes.reduce((s, b) => s + b.fee, 0); o.total = o.subtotal + o.ship_fee;
   if (o.paid_at && o.paid_amount === null) o.paid_amount = o.total;
   return o;
 }
 const cdj1 = line('p-cdj', 1, 89900), cab1 = line('p-cab', 1, 1500);
-const big = no => box(no, 'single', [cdj1], { weight_kg: 8, size_cm: 110, rate_kg: 13, rate_cm: 120, fee: 180, insurance: 180 });
 const paid = { paid_at: iso(-30) };
 const FAKE = {
   admins: [{ id: 'u1', full_name: 'คนทดสอบ', role: CFG.role, is_active: true }],
@@ -50,7 +48,7 @@ const FAKE = {
     order(1, 'pending'),
     order(2, 'pending', { expires_at: iso(-5) }),
     order(3, 'paid', Object.assign({ web_order_items: [line('p-cdj', 2, 89900), line('p-cab', 1, 1500)],
-      ship_boxes: [big(1), big(2), box(3, 'single', [cab1], { weight_kg: 0.3, size_cm: 30, rate_kg: 1, rate_cm: 40, fee: 40, insurance: 0 })] }, paid)),
+      ship_boxes: [box(1, 'piece', [cdj1], 380), box(2, 'piece', [cdj1], 380), box(3, 'small', [cab1], 0)] }, paid)),
     order(4, 'paid', Object.assign({ delivery: 'pickup', ship_address: null, pay_method: 'beam', web_order_items: [line('p-cab', 1, 1500)] }, paid)),
     order(5, 'review', Object.assign({ paid_amount: 10 }, paid)),
     order(6, 'cancelled', Object.assign({ cancelled_at: iso(-10), cancel_reason: 'ลูกค้าขอยกเลิก' + X('reason') }, paid)),
@@ -68,14 +66,21 @@ const FAKE = {
   web_order_refunds: [],
   sales: [{ id: 's7', sale_no: 'S000007', total: 3000, status: 'completed' }, { id: 's8', sale_no: 'S000008', total: 89900, status: 'void' }],
   web_shop_items: [
-    { product_id: 'p-cab', enabled: true, ship_kg: 0.3, ship_cm: 30, combinable: true, keep_qty: 1 },
-    { product_id: 'p-cdj', enabled: true, ship_kg: 8, ship_cm: 110, combinable: false, keep_qty: 0 },
+    { product_id: 'p-cab', enabled: true, ship_fee: 50, ship_small: true, keep_qty: 1 },
+    { product_id: 'p-cdj', enabled: true, ship_fee: 380, ship_small: false, keep_qty: 0 },
   ],
   web_shop_settings: [{ id: true, shop_open: false, qr_on: false, beam_on: true, qr_minutes: 60, beam_minutes: null,
     beam_min_total: null, beam_terms: [3, 6], max_qty_per_item: 5, max_pending_per_phone: 2, max_pending_per_client: 3, pii_days: 90,
-    combo_max_items: 5, combo_max_kg: 3, combo_max_cm: 60, ins_free_upto: 2000, ins_t1_upto: 50000, ins_t1_per: 5000, ins_t1_fee: 10, ins_t2_upto: 100000, ins_t2_per: 10000, ins_t2_fee: 20,
+    ship_pack_needs_headphone: true,
     bank_name: null, bank_account_no: null, bank_account_name: null, qr_mode: 'none', promptpay_id: null, qr_image_path: null }],
-  web_ship_rates: [[1, 40, 30, 40], [2, 50, 35, 45], [3, 60, 40, 50], [13, 120, 155, 180], [30, 205, 475, 535]].map(([max_kg, max_cm, bkk, upc]) => ({ max_kg, max_cm, bkk, upc })),
+  web_ship_packs: [
+    { pack: 'big', fee: 400, label: 'ชุดใหญ่สมมติ + กระเป๋า + หูฟัง แพ็กกล่องเดียว' },
+    { pack: 'flx4', fee: 250, label: 'DDJ-FLX4 + หูฟัง 1 ตัว แพ็กกล่องเดียว' + X('pack') },
+  ],
+  web_ship_pack_items: [
+    { pack: 'flx4', product_id: 'p-flx', role: 'host' }, { pack: 'flx4', product_id: 'p-cab', role: 'headphone' }, { pack: 'flx4', product_id: 'p-gone', role: 'bag' },
+    { pack: 'big', product_id: 'p-cdj', role: 'host' },
+  ],
   v_daily_income: [
     { ref_id: 'i1', kind: 'manual', source: 'ค่าจัดส่ง', detail: 'ค่าจัดส่ง ออเดอร์เว็บ W-TEST-0007', payment_method: 'ผ่อน Beam', amount: 150, occurred_at: iso(-20) },
     { ref_id: 'i2', kind: 'manual', source: 'อื่นๆ', detail: 'รายรับกรอกมือ', payment_method: 'โอน', amount: 100, occurred_at: iso(-19) },
@@ -93,14 +98,19 @@ Object.defineProperty(FAKE, 'web_order_refund_due', { get: () => FAKE.web_orders
 const FILES = {};                       // ถัง web-shop-qr
 const clone = o => o === undefined ? o : JSON.parse(JSON.stringify(o));
 const NO086 = { data: null, error: { code: '42P01', message: 'relation "web_orders" does not exist' } };
-const SCHEMA = {                        // คอลัมน์จริงหลัง 089
+const SCHEMA = {                        // คอลัมน์จริงหลัง 090
   web_order_refunds: 'id order_id upto_payment_id amount note admin_id refunded_at',
   web_order_refund_due: 'order_id order_no paid_amount cancelled_at cancel_reason refunded_before',
-  web_shop_items: 'product_id enabled keep_qty ship_kg ship_cm combinable updated_by updated_at',
-  web_ship_rates: 'max_kg max_cm bkk upc',
+  web_shop_items: 'product_id enabled keep_qty ship_fee ship_small updated_by updated_at',
+  web_ship_packs: 'pack fee label',
+  web_ship_pack_items: 'pack product_id role',
   web_order_items: 'order_id product_id sku name qty unit_price line_total',
   web_orders: 'id order_no token_hash status pay_method delivery buyer_name buyer_phone ship_address client_key subtotal ship_fee total expires_at is_test terms_accepted_at paid_at paid_amount sale_id ship_income_id void_sale_id status_before_void tracking_no shipped_at completed_at cancelled_at cancel_reason pii_purged_at created_at updated_at ship_province ship_zone ship_boxes',
 };
+if (CFG.no090) {                          // ฐานก่อน 090: ไม่มีคอลัมน์ค่าส่ง ตารางชุด และสวิตช์ชุด
+  SCHEMA.web_shop_items = 'product_id enabled keep_qty ship_kg ship_cm combinable updated_by updated_at';
+  delete FAKE.web_shop_settings[0].ship_pack_needs_headphone;
+}
 function badColumn(table, cols) {
   if (!SCHEMA[table] || cols === '*') return null;
   const nested = [];
@@ -117,6 +127,7 @@ function builder(table) {
     if (/^web_/.test(table)) CALLS.push({ op: 'select', table, cols: q._cols });
     if (MODE.hold && MODE.holdTable === table) await MODE.hold;
     if (CFG.no086 && /^web_(shop|order|payment|ship)/.test(table)) return NO086;
+    if (table === 'web_ship_rates' || (CFG.no090 && /^web_ship_pack/.test(table))) return { data: null, error: { code: 'PGRST205', message: 'Could not find the table ' + table } };
     const bad = badColumn(table, q._cols);
     if (bad) return { data: null, error: { code: '42703', message: 'column ' + bad + ' does not exist' } };
     if (MODE.fail[table]) return { data: null, error: { message: MODE.fail[table] } };
@@ -202,39 +213,26 @@ async function rpcImpl(name, args) {
     o.status = o.status_before_void; o.sale_id = 'srep'; o.void_sale_id = null; ev(o, 'bill_replaced');
     return { data: 'srep', error: null };
   }
-  const covers = (rates, s) => rates.some(r => r.max_kg >= s.combo_max_kg && r.max_cm >= s.combo_max_cm);
   if (name === 'web_shop_item_set') {
     if (!mgr) return no('forbidden');
-    if (Object.keys(a).sort().join() !== 'p_combinable,p_enabled,p_keep_qty,p_product,p_ship_cm,p_ship_kg') return { data: null, error: { code: 'PGRST202', message: 'Could not find the function web_shop_item_set' } };
-    if ((a.p_ship_kg === null) !== (a.p_ship_cm === null)) return no('bad_size');
-    const s = FAKE.web_shop_settings[0];
-    if (a.p_combinable && (a.p_ship_kg === null || a.p_ship_kg > s.combo_max_kg || a.p_ship_cm > s.combo_max_cm)) return no('too_big_to_combine', { combo_max_kg: s.combo_max_kg, combo_max_cm: s.combo_max_cm });
+    if (Object.keys(a).sort().join() !== 'p_enabled,p_keep_qty,p_product,p_ship_fee,p_ship_small') return { data: null, error: { code: 'PGRST202', message: 'Could not find the function web_shop_item_set' } };
+    const f = a.p_ship_fee;
+    if (f !== null && !(typeof f === 'number' && f > 0 && f < 100000 && Math.round(f * 100) / 100 === f)) return no('bad_fee');
+    if (a.p_ship_small && f === null) return no('small_needs_fee');
     let r = FAKE.web_shop_items.find(x => x.product_id === a.p_product);
     if (!r) FAKE.web_shop_items.push(r = { product_id: a.p_product });
-    Object.assign(r, { enabled: a.p_enabled, ship_kg: a.p_ship_kg, ship_cm: a.p_ship_cm, combinable: a.p_combinable, keep_qty: a.p_keep_qty });
-    return yes();
-  }
-  if (name === 'web_ship_rates_set') {
-    if (!mgr) return no('forbidden');
-    const l = a.p_rates;
-    if (!Array.isArray(l) || l.length < 1 || l.length > 60 || l.some(r => Object.keys(r).sort().join() !== 'bkk,max_cm,max_kg,upc' || Object.values(r).some(v => typeof v !== 'number' || !(v > 0)))) return no('bad_rates');
-    const sorted = l.slice().sort((x, y) => x.max_kg - y.max_kg);
-    if (sorted.some((r, i) => i && (r.max_kg === sorted[i - 1].max_kg || r.max_cm <= sorted[i - 1].max_cm))) return no('bad_rates');
-    if (!covers(sorted, FAKE.web_shop_settings[0])) return no('combo_not_covered');
-    FAKE.web_ship_rates.splice(0, FAKE.web_ship_rates.length, ...sorted);
+    Object.assign(r, { enabled: a.p_enabled, ship_fee: f, ship_small: a.p_ship_small, keep_qty: a.p_keep_qty });
     return yes();
   }
   if (name === 'web_shop_settings_set') {
     if (!mgr) return no('forbidden');
     const keys = ['shop_open', 'qr_on', 'beam_on', 'qr_minutes', 'beam_minutes', 'beam_min_total', 'beam_terms', 'max_qty_per_item', 'max_pending_per_phone', 'max_pending_per_client', 'pii_days',
-      'combo_max_items', 'combo_max_kg', 'combo_max_cm', 'ins_free_upto', 'ins_t1_upto', 'ins_t1_per', 'ins_t1_fee', 'ins_t2_upto', 'ins_t2_per', 'ins_t2_fee',
+      'ship_pack_needs_headphone',
       'bank_name', 'bank_account_no', 'bank_account_name', 'qr_mode', 'promptpay_id', 'qr_image_path'];
     const bank = ['bank_name', 'bank_account_no', 'bank_account_name', 'qr_mode', 'promptpay_id', 'qr_image_path'], s = FAKE.web_shop_settings[0];
     for (const k of Object.keys(a.p)) { if (!keys.includes(k)) return no('unknown_key', { key: k }); if (bank.includes(k) && role !== 'owner') return no('owner_only', { key: k }); }
     const next = Object.assign({}, s, a.p);
     if (next.qr_mode === 'image' && !FILES[next.qr_image_path]) return no('qr_image_missing');
-    if (!covers(FAKE.web_ship_rates, next)) return no('combo_not_covered');
-    if (!(next.ins_free_upto < next.ins_t1_upto && next.ins_t1_upto < next.ins_t2_upto)) return { data: null, error: { code: '23514', message: 'violates check constraint "web_shop_settings_ins_ck"' } };
     Object.assign(s, a.p);
     return yes();
   }
